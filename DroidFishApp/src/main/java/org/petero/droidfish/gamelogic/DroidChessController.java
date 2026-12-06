@@ -198,10 +198,31 @@ public class DroidChessController {
         }
     }
 
-    /** Restart engine if it was left throttled in a background cpuset after returning to foreground. */
-    public final synchronized void ensureEngineForeground() {
-        if (computerPlayer != null && computerPlayer.needsEngineRestartForForeground())
-            restartSearch();
+    private volatile boolean fgRecoveryInFlight = false;
+
+    /** Restart engine off the UI thread if trapped in a background cgroup after returning to foreground. */
+    public final void ensureEngineForeground() {
+        if (computerPlayer == null || fgRecoveryInFlight)
+            return;
+        fgRecoveryInFlight = true;
+        final int expectedSearchId = searchId;
+        new Thread(() -> {
+            try {
+                if (computerPlayer != null && computerPlayer.shutdownIfThrottledInBackground()) {
+                    gui.runOnUIThread(() -> resumeAfterBackgroundRecovery(expectedSearchId));
+                }
+            } finally {
+                fgRecoveryInFlight = false;
+            }
+        }, "fg-cgroup-check").start();
+    }
+
+    private synchronized void resumeAfterBackgroundRecovery(int expectedSearchId) {
+        if (searchId == expectedSearchId && game != null && computerPlayer != null) {
+            abortSearch();
+            updateComputeThreads();
+            updateGUI();
+        }
     }
 
     /** Set engine. Restart computer thinking if appropriate. */

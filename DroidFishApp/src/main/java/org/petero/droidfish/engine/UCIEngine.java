@@ -52,6 +52,9 @@ public interface UCIEngine {
      * If false is returned, engine will be restarted. */
     boolean optionsOk(EngineOptions engineOptions);
 
+    /** Return true if engine child process is throttled in a background cgroup while app is foreground. */
+    boolean isThrottledInBackground();
+
     /** Shut down engine. */
     void shutDown();
 

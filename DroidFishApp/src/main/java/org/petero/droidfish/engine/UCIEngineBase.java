@@ -36,7 +36,6 @@ public abstract class UCIEngineBase implements UCIEngine {
     private boolean processAlive;
     private UCIOptions options;
     protected boolean isUCI;
-    private Boolean sentLimitStrength;
 
     public static UCIEngine getEngine(String engine,
                                       EngineOptions engineOptions, Report report) {
@@ -52,7 +51,6 @@ public abstract class UCIEngineBase implements UCIEngine {
         processAlive = false;
         options = new UCIOptions();
         isUCI = false;
-        sentLimitStrength = null;
     }
 
     protected abstract void startProcess();
@@ -91,7 +89,6 @@ public abstract class UCIEngineBase implements UCIEngine {
 
     @Override
     public final boolean setUCIOptions(Map<String,String> uciOptions) {
-        sentLimitStrength = null;
         boolean modified = false;
         for (Map.Entry<String,String> ent : uciOptions.entrySet()) {
             String key = ent.getKey().toLowerCase(Locale.US);
@@ -159,7 +156,11 @@ public abstract class UCIEngineBase implements UCIEngine {
     @Override
     public final void clearOptions() {
         options.clear();
-        sentLimitStrength = null;
+    }
+
+    @Override
+    public boolean isThrottledInBackground() {
+        return false;
     }
 
     @Override
@@ -271,11 +272,8 @@ public abstract class UCIEngineBase implements UCIEngine {
         if (o instanceof UCIOptions.CheckOption) {
             // Don't use setOption() since this value reflects current search parameters,
             // not user specified strength settings, so should not be saved in .ini file.
-            if (sentLimitStrength == null || sentLimitStrength != limit) {
-                writeLineToEngine(String.format(Locale.US, "setoption name %s value %s",
-                                                lsName, limit ? "true" : "false"));
-                sentLimitStrength = limit;
-            }
+            writeLineToEngine(String.format(Locale.US, "setoption name %s value %s",
+                                            lsName, limit ? "true" : "false"));
         }
         if (limit)
             setOption("UCI_Elo", elo);

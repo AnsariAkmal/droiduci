@@ -518,16 +518,22 @@ public class DroidComputerPlayer {
         if (!needShutDown) {
             UCIEngine uci = uciEngine;
             if (uci != null)
-                needShutDown = !uci.optionsOk(engineOptions);
+                needShutDown = !uci.optionsOk(engineOptions) || uci.isThrottledInBackground();
         }
         if (needShutDown)
             shutdownEngine();
     }
 
-    /** True if running engine must be restarted to match current options/foreground cpuset. */
-    public final synchronized boolean needsEngineRestartForForeground() {
+    /** Shut down engine if trapped in a background cgroup while app is foreground (never interrupts active SEARCH). */
+    public final synchronized boolean shutdownIfThrottledInBackground() {
         UCIEngine uci = uciEngine;
-        return (uci != null) && !uci.optionsOk(engineOptions);
+        if (uci == null || getSearchType() == SearchType.SEARCH)
+            return false;
+        if (!uci.isThrottledInBackground())
+            return false;
+        shutdownEngine();
+        searchRequest = null;
+        return true;
     }
 
     /** Tell engine to stop searching. */

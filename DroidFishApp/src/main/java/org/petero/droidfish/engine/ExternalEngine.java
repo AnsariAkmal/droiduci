@@ -165,7 +165,7 @@ public class ExternalEngine extends UCIEngineBase {
         }
     }
 
-    /** Set engine process to normal OS priority (avoiding UI -10 or throttled +10). */
+    /** Lower engine process priority to nice 10 while recording pid for cgroup checks. */
     private void reNice() {
         try {
             int pid;
@@ -177,34 +177,43 @@ public class ExternalEngine extends UCIEngineBase {
                 pid = ((Long) Process.class.getMethod("pid").invoke(engineProc)).intValue();
             }
             enginePid = pid;
-            EngineUtil.reNice(pid, 0);
+            EngineUtil.reNice(pid, 10);
         } catch (Throwable ignore) {
         }
     }
 
-    private static String readCpusetCgroup(String procName) {
+    private static String readCgroupPath(String procName) {
+        String cpusetPath = null;
+        String unifiedPath = null;
         try (BufferedReader br = new BufferedReader(new FileReader("/proc/" + procName + "/cgroup"), 512)) {
             String line;
             while ((line = br.readLine()) != null) {
-                int idx = line.indexOf(":cpuset:");
-                if (idx >= 0)
-                    return line.substring(idx + 8);
+                int cpusetIdx = line.indexOf(":cpuset:");
+                if (cpusetIdx >= 0) {
+                    cpusetPath = line.substring(cpusetIdx + 8);
+                } else if (line.startsWith("0::")) {
+                    unifiedPath = line.substring(3);
+                }
             }
         } catch (IOException ignore) {
         }
-        return null;
+        if (cpusetPath != null && !cpusetPath.isEmpty() && !"/".equals(cpusetPath))
+            return cpusetPath;
+        return unifiedPath;
     }
 
-    /** True if engine process is trapped in background cpuset while app is in foreground. */
-    private boolean isThrottledInBackground() {
+    /** True if engine process is trapped in a background cgroup while app is in foreground. */
+    @Override
+    public boolean isThrottledInBackground() {
         int pid = enginePid;
         if (pid <= 0)
             return false;
-        String selfCpuset = readCpusetCgroup("self");
-        if (selfCpuset == null || !(selfCpuset.equals("/top-app") || selfCpuset.equals("/foreground")))
+        String selfPath = readCgroupPath("self");
+        if (selfPath == null || !(selfPath.startsWith("/top-app") || selfPath.startsWith("/foreground")))
             return false;
-        String engCpuset = readCpusetCgroup(Integer.toString(pid));
-        return engCpuset != null && (engCpuset.equals("/background") || engCpuset.equals("/restricted"));
+        String engPath = readCgroupPath(Integer.toString(pid));
+        return engPath != null && (engPath.startsWith("/background") ||
+                engPath.startsWith("/restricted") || engPath.startsWith("/system-background"));
     }
 
     /** Remove all files except exePath from exeDir. */
@@ -248,34 +257,39 @@ public class ExternalEngine extends UCIEngineBase {
         return new File(engineFileName.getAbsolutePath() + ".ini");
     }
 
-    /** Reduce too large hash sizes based on device RAM rather than JVM heap limit. */
+    private static volatile int cachedSafeHashMB = -1;
+
+    /** Reduce too large hash sizes using a cached safe physical-RAM ceiling (25% RAM or JVM heap). */
     private static int getHashMB(EngineOptions engineOptions) {
         int hashMB = engineOptions.hashMB;
         if (hashMB > 16 && !engineOptions.unSafeHash) {
-            long maxMemMB = Runtime.getRuntime().maxMemory() / (1024L * 1024L);
-            Context ctx = DroidFishApp.getContext();
-            if (ctx != null) {
-                ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
-                if (am != null) {
-                    ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
-                    am.getMemoryInfo(mi);
-                    long physCapMB = mi.totalMem / (2L * 1024L * 1024L);
-                    if (physCapMB > maxMemMB)
-                        maxMemMB = physCapMB;
+            int maxMemMB = cachedSafeHashMB;
+            if (maxMemMB < 0) {
+                long cap = Runtime.getRuntime().maxMemory() / (1024L * 1024L);
+                Context ctx = DroidFishApp.getContext();
+                if (ctx != null) {
+                    ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                    if (am != null && !am.isLowRamDevice()) {
+                        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                        am.getMemoryInfo(mi);
+                        long physCap = mi.totalMem / (4L * 1024L * 1024L);
+                        if (physCap > cap)
+                            cap = physCap;
+                    }
                 }
+                if (cap < 16)
+                    cap = 16;
+                maxMemMB = (int) Math.min(cap, Integer.MAX_VALUE);
+                cachedSafeHashMB = maxMemMB;
             }
-            if (maxMemMB < 16)
-                maxMemMB = 16;
             if (hashMB > maxMemMB)
-                hashMB = (int) Math.min(maxMemMB, Integer.MAX_VALUE);
+                hashMB = maxMemMB;
         }
         return hashMB;
     }
 
     @Override
     public boolean optionsOk(EngineOptions engineOptions) {
-        if (isThrottledInBackground())
-            return false;
         if (!optionsInitialized)
             return true;
         if (hashMB != getHashMB(engineOptions))
