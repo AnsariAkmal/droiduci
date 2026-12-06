@@ -70,7 +70,7 @@ public class DroidChessController {
     /** Partial move that needs promotion choice to be completed. */
     private Move promoteMove;
 
-    private int searchId;
+    private volatile int searchId;
     public final synchronized int getSearchId() {
         return searchId;
     }
@@ -729,7 +729,7 @@ public class DroidChessController {
         private ArrayList<PvInfo> pvInfoV = new ArrayList<>();
         private int pvInfoSearchId = -1; // Search ID corresponding to pvInfoV
 
-        public final void clearSearchInfo(int id) {
+        public synchronized final void clearSearchInfo(int id) {
             if (id != searchId)
                 return;
             pvInfoSearchId = -1;
@@ -877,21 +877,17 @@ public class DroidChessController {
         }
 
         @Override
-        public void notifyDepth(int id, int depth) {
+        public synchronized void notifyDepth(int id, int depth) {
             if (id != searchId)
                 return;
             currDepth = depth;
-            if (game != null && game.currPos() != null)
-                whiteMove = game.currPos().whiteMove ^ (ponderMove != null);
             setSearchInfo(id);
         }
 
         @Override
-        public void notifyCurrMove(int id, Position pos, Move m, int moveNr) {
+        public synchronized void notifyCurrMove(int id, Position pos, Move m, int moveNr) {
             if (id != searchId)
                 return;
-            if (pos != null)
-                whiteMove = pos.whiteMove ^ (ponderMove != null);
             Position tmpPos = new Position(pos);
             if (!TextIO.isValid(tmpPos, m))
                 m = new Move(0, 0, 0);
@@ -903,7 +899,7 @@ public class DroidChessController {
 
         @SuppressWarnings("unchecked")
         @Override
-        public void notifyPV(int id, Position pos, ArrayList<PvInfo> pvInfo, Move ponderMove) {
+        public synchronized void notifyPV(int id, Position pos, ArrayList<PvInfo> pvInfo, Move ponderMove) {
             if (id != searchId)
                 return;
             this.ponderMove = ponderMove;
@@ -943,11 +939,9 @@ public class DroidChessController {
         }
 
         @Override
-        public void notifyStats(int id, long nodes, int nps, long tbHits, int hash, int time, int seldepth) {
+        public synchronized void notifyStats(int id, long nodes, int nps, long tbHits, int hash, int time, int seldepth) {
             if (id != searchId)
                 return;
-            if (game != null && game.currPos() != null)
-                whiteMove = game.currPos().whiteMove ^ (ponderMove != null);
             currNodes = nodes;
             currNps = nps;
             currTBHits = tbHits;
@@ -958,7 +952,7 @@ public class DroidChessController {
         }
 
         @Override
-        public void notifyBookInfo(int id, String bookInfo, ArrayList<Move> moveList,
+        public synchronized void notifyBookInfo(int id, String bookInfo, ArrayList<Move> moveList,
                                    String eco, int distToEcoTree) {
             if (id != searchId)
                 return;
@@ -969,7 +963,7 @@ public class DroidChessController {
             setSearchInfo(id);
         }
 
-        public void prefsChanged(int id, boolean translateMoves) {
+        public synchronized void prefsChanged(int id, boolean translateMoves) {
             if (translateMoves && (id == pvInfoSearchId)) {
                 Position pos = game.currPos();
                 if (currMove != null)
