@@ -18,12 +18,12 @@
 
 package org.petero.droidfish.engine;
 
-import java.util.LinkedList;
+import java.util.ArrayDeque;
 import java.util.Locale;
 
 /** Implements line-based text communication between threads. */
 public class LocalPipe {
-    private LinkedList<String> lines = new LinkedList<>();
+    private final ArrayDeque<String> lines = new ArrayDeque<>();
     private boolean closed = false;
 
     /** Write a line to the pipe. */
@@ -62,14 +62,12 @@ public class LocalPipe {
             if (lines.isEmpty()) {
                 if (timeoutMillis > 0)
                     wait(timeoutMillis);
-                else
+                else if (timeoutMillis < 0)
                     wait();
             }
             if (lines.isEmpty())
                 return closed ? null : "";
-            String ret = lines.get(0);
-            lines.remove(0);
-            return ret;
+            return lines.pollFirst();
         } catch (InterruptedException e) {
             return null;
         }

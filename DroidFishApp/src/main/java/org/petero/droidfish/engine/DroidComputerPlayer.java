@@ -742,14 +742,15 @@ public class DroidComputerPlayer {
                 if (Thread.currentThread().isInterrupted())
                     return;
                 processEngineOutput(uci, s);
-                s = uci.readLineFromEngine(1);
+                s = uci.readLineFromEngine(0);
                 long t1 = System.currentTimeMillis();
-                if (t1 - t0 >= 1000)
+                if (t1 - t0 >= guiUpdateInterval)
                     break;
             }
             if ((s == null) || Thread.currentThread().isInterrupted())
                 return;
-            processEngineOutput(uci, s);
+            if (!s.isEmpty())
+                processEngineOutput(uci, s);
             if (Thread.currentThread().isInterrupted())
                 return;
             notifyGUI();
@@ -818,7 +819,7 @@ public class DroidComputerPlayer {
         }
         case STOP_SEARCH: {
             String[] tokens = tokenize(s);
-            if (tokens[0].equals("bestmove")) {
+            if (tokens.length > 0 && tokens[0].equals("bestmove")) {
                 uci.writeLineToEngine("isready");
                 engineState.setState(MainState.WAIT_READY);
             }
@@ -831,11 +832,13 @@ public class DroidComputerPlayer {
     /** Handle reading of UCI options. Return true when finished. */
     private boolean readUCIOption(UCIEngine uci, String s) {
         String[] tokens = tokenize(s);
+        if (tokens.length == 0)
+            return false;
         if (tokens[0].equals("uciok"))
             return true;
 
         if (tokens[0].equals("id")) {
-            if (tokens[1].equals("name")) {
+            if (tokens.length > 1 && tokens[1].equals("name")) {
                 engineName = "";
                 for (int i = 2; i < tokens.length; i++) {
                     if (engineName.length() > 0)
@@ -894,10 +897,24 @@ public class DroidComputerPlayer {
         listener.notifySearchResult(sr.searchId, bestMove, nextPonderMove);
     }
 
-    /** Convert a string to tokens by splitting at whitespace characters. */
+    private final ArrayList<String> tokenizeBuf = new ArrayList<>(64);
+
+    /** Convert a string to tokens by splitting at whitespace characters without regex overhead. */
     private String[] tokenize(String cmdLine) {
-        cmdLine = cmdLine.trim();
-        return cmdLine.split("\\s+");
+        tokenizeBuf.clear();
+        int len = cmdLine.length();
+        int i = 0;
+        while (i < len) {
+            while (i < len && cmdLine.charAt(i) <= ' ')
+                i++;
+            if (i >= len)
+                break;
+            int start = i;
+            while (i < len && cmdLine.charAt(i) > ' ')
+                i++;
+            tokenizeBuf.add(cmdLine.substring(start, i));
+        }
+        return tokenizeBuf.toArray(new String[0]);
     }
 
     /** Check if a draw claim is allowed, possibly after playing "move".

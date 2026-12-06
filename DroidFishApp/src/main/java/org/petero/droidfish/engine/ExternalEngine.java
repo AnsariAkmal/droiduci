@@ -26,11 +26,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 
 import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.EngineOptions;
 import org.petero.droidfish.R;
+import android.app.ActivityManager;
 import android.content.Context;
+import android.os.Build;
 
 /** Engine running as a process started from an external resource. */
 public class ExternalEngine extends UCIEngineBase {
@@ -116,7 +119,7 @@ public class ExternalEngine extends UCIEngineBase {
                 if (ep == null)
                     return;
                 InputStream is = ep.getInputStream();
-                InputStreamReader isr = new InputStreamReader(is);
+                InputStreamReader isr = new InputStreamReader(is, StandardCharsets.UTF_8);
                 BufferedReader br = new BufferedReader(isr, 8192);
                 String line;
                 try {
@@ -147,7 +150,7 @@ public class ExternalEngine extends UCIEngineBase {
                     if ((ep == null) || Thread.currentThread().isInterrupted())
                         return;
                     try {
-                        int len = ep.getErrorStream().read(buffer, 0, 1);
+                        int len = ep.getErrorStream().read(buffer, 0, buffer.length);
                         if (len < 0)
                             break;
                     } catch (IOException e) {
@@ -161,13 +164,18 @@ public class ExternalEngine extends UCIEngineBase {
         }
     }
 
-    /** Try to lower the engine process priority. */
+    /** Set engine process to normal OS priority (avoiding UI -10 or throttled +10). */
     private void reNice() {
         try {
-            java.lang.reflect.Field f = engineProc.getClass().getDeclaredField("pid");
-            f.setAccessible(true);
-            int pid = f.getInt(engineProc);
-            EngineUtil.reNice(pid, 10);
+            int pid;
+            if (Build.VERSION.SDK_INT >= 33) {
+                pid = (int) engineProc.pid();
+            } else {
+                java.lang.reflect.Field f = engineProc.getClass().getDeclaredField("pid");
+                f.setAccessible(true);
+                pid = f.getInt(engineProc);
+            }
+            EngineUtil.reNice(pid, 0);
         } catch (Throwable ignore) {
         }
     }
@@ -213,15 +221,26 @@ public class ExternalEngine extends UCIEngineBase {
         return new File(engineFileName.getAbsolutePath() + ".ini");
     }
 
-    /** Reduce too large hash sizes. */
+    /** Reduce too large hash sizes based on device RAM rather than JVM heap limit. */
     private static int getHashMB(EngineOptions engineOptions) {
         int hashMB = engineOptions.hashMB;
         if (hashMB > 16 && !engineOptions.unSafeHash) {
-            int maxMem = (int)(Runtime.getRuntime().maxMemory() / (1024*1024));
-            if (maxMem < 16)
-                maxMem = 16;
-            if (hashMB > maxMem)
-                hashMB = maxMem;
+            long maxMemMB = Runtime.getRuntime().maxMemory() / (1024L * 1024L);
+            Context ctx = DroidFishApp.getContext();
+            if (ctx != null) {
+                ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mi);
+                    long physCapMB = mi.totalMem / (2L * 1024L * 1024L);
+                    if (physCapMB > maxMemMB)
+                        maxMemMB = physCapMB;
+                }
+            }
+            if (maxMemMB < 16)
+                maxMemMB = 16;
+            if (hashMB > maxMemMB)
+                hashMB = (int) Math.min(maxMemMB, Integer.MAX_VALUE);
         }
         return hashMB;
     }
@@ -258,7 +277,7 @@ public class ExternalEngine extends UCIEngineBase {
         try {
             Process ep = engineProc;
             if (ep != null) {
-                ep.getOutputStream().write(data.getBytes());
+                ep.getOutputStream().write(data.getBytes(StandardCharsets.UTF_8));
                 ep.getOutputStream().flush();
             }
         } catch (IOException ignore) {

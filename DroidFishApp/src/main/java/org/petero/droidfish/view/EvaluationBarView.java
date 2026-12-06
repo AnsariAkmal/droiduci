@@ -97,6 +97,11 @@ public class EvaluationBarView extends View {
     }
 
     public void setEvaluation(int whiteScore, boolean isMate, int mateMoves, boolean hasScore, boolean flipped) {
+        if (this.hasScore == hasScore && this.whiteScore == whiteScore &&
+            this.isMate == isMate && this.mateMoves == mateMoves &&
+            this.flipped == flipped) {
+            return;
+        }
         this.whiteScore = whiteScore;
         this.isMate = isMate;
         this.mateMoves = mateMoves;

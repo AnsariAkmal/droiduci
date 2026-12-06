@@ -2207,6 +2207,7 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void setPosition(Position pos, String variantInfo, ArrayList<Move> variantMoves) {
+        cachedClassNode = null;
         variantStr = variantInfo;
         this.variantMoves = variantMoves;
         cb.setPosition(pos);
@@ -2347,24 +2348,69 @@ public class DroidFish extends AppCompatActivity
         updateNotification();
     }
 
+    private GameTree.Node cachedClassNode = null;
+    private Move cachedClassLastMove = null;
+    private int cachedClassEvalScore = Integer.MIN_VALUE;
+    private boolean cachedClassEvalIsMate = false;
+    private int cachedClassEvalMateMoves = 0;
+    private int cachedClassNag = 0;
+    private boolean cachedClassIsBook = false;
+    private boolean cachedClassHasEval = false;
+    private boolean cachedClassBusy = false;
+    private Move cachedClassParentBest = null;
+    private int cachedClassParentEval = Integer.MIN_VALUE;
+    private int cachedClassParentSecond = 0;
+    private MoveClassification cachedClassResult = MoveClassification.NONE;
+
+    private String cachedEcoSrc = null;
+    private Spanned cachedEcoSpan = null;
+    private String cachedBookSrc = null;
+    private Spanned cachedBookSpan = null;
+    private String cachedVariantSrc = null;
+    private Spanned cachedVariantSpan = null;
+
     private void updateMoveClassificationState() {
         if (cb == null)
             return;
         boolean active = mShowMoveClassifications && (gameMode != null) && gameMode.analysisMode();
         cb.setShowMoveClassifications(active);
         if (!active || ctrl == null || ctrl.getGame() == null) {
+            cachedClassNode = null;
             cb.setMoveClassification(null, MoveClassification.NONE);
             return;
         }
         Move lastMove = ctrl.getGame().getLastMove();
         if (lastMove == null) {
+            cachedClassNode = null;
             cb.setMoveClassification(null, MoveClassification.NONE);
             return;
         }
 
         GameTree.Node currNode = (ctrl.getGame().tree != null) ? ctrl.getGame().tree.currentNode : null;
         if (currNode == null) {
+            cachedClassNode = null;
             cb.setMoveClassification(lastMove, MoveClassification.NONE);
+            return;
+        }
+
+        GameTree.Node cacheParent = currNode.getParent();
+        boolean cacheIsBook = (bookInfoStr != null && !bookInfoStr.isEmpty());
+        boolean cacheBusy = ctrl.computerBusy();
+        Move cacheParentBest = (cacheParent != null) ? cacheParent.bestMove : null;
+        int cacheParentEval = (cacheParent != null) ? cacheParent.evalScore : Integer.MIN_VALUE;
+        int cacheParentSecond = (cacheParent != null) ? cacheParent.secondScore : 0;
+        if (currNode == cachedClassNode && lastMove == cachedClassLastMove &&
+            currNode.evalScore == cachedClassEvalScore &&
+            currNode.evalIsMate == cachedClassEvalIsMate &&
+            currNode.evalMateMoves == cachedClassEvalMateMoves &&
+            currNode.nag == cachedClassNag &&
+            cacheIsBook == cachedClassIsBook &&
+            hasEval == cachedClassHasEval &&
+            cacheBusy == cachedClassBusy &&
+            cacheParentBest == cachedClassParentBest &&
+            cacheParentEval == cachedClassParentEval &&
+            cacheParentSecond == cachedClassParentSecond) {
+            cb.setMoveClassification(lastMove, cachedClassResult);
             return;
         }
 
@@ -2526,6 +2572,19 @@ public class DroidFish extends AppCompatActivity
             );
         }
         currNode.moveClassification = mc;
+        cachedClassNode = currNode;
+        cachedClassLastMove = lastMove;
+        cachedClassEvalScore = currNode.evalScore;
+        cachedClassEvalIsMate = currNode.evalIsMate;
+        cachedClassEvalMateMoves = currNode.evalMateMoves;
+        cachedClassNag = currNode.nag;
+        cachedClassIsBook = cacheIsBook;
+        cachedClassHasEval = hasEval;
+        cachedClassBusy = cacheBusy;
+        cachedClassParentBest = cacheParentBest;
+        cachedClassParentEval = cacheParentEval;
+        cachedClassParentSecond = cacheParentSecond;
+        cachedClassResult = mc;
         cb.setMoveClassification(lastMove, mc);
     }
 
@@ -2574,21 +2633,33 @@ public class DroidFish extends AppCompatActivity
         if ((mEcoHints == ECO_HINTS_ALWAYS ||
             (mEcoHints == ECO_HINTS_AUTO && distToEcoTree <= maxDistToEcoTree)) &&
             !ecoInfoStr.isEmpty()) {
-            String s = thinkingEmpty ? "" : "<br>";
-            s += ecoInfoStr;
-            thinking.append(Html.fromHtml(s));
+            if (!ecoInfoStr.equals(cachedEcoSrc)) {
+                cachedEcoSrc = ecoInfoStr;
+                cachedEcoSpan = Html.fromHtml(ecoInfoStr);
+            }
+            if (!thinkingEmpty)
+                thinking.append("\n");
+            thinking.append(cachedEcoSpan);
             thinkingEmpty = false;
         }
         if (mShowBookHints && !bookInfoStr.isEmpty() && ctrl.humansTurn()) {
-            String s = thinkingEmpty ? "" : "<br>";
-            s += Util.boldStart + getString(R.string.book) + Util.boldStop + bookInfoStr;
-            thinking.append(Html.fromHtml(s));
+            if (!bookInfoStr.equals(cachedBookSrc)) {
+                cachedBookSrc = bookInfoStr;
+                cachedBookSpan = Html.fromHtml(Util.boldStart + getString(R.string.book) + Util.boldStop + bookInfoStr);
+            }
+            if (!thinkingEmpty)
+                thinking.append("\n");
+            thinking.append(cachedBookSpan);
             thinkingEmpty = false;
         }
         if (showVariationLine && (variantStr.indexOf(' ') >= 0)) {
-            String s = thinkingEmpty ? "" : "<br>";
-            s += Util.boldStart + getString(R.string.variation) + Util.boldStop + variantStr;
-            thinking.append(Html.fromHtml(s));
+            if (!variantStr.equals(cachedVariantSrc)) {
+                cachedVariantSrc = variantStr;
+                cachedVariantSpan = Html.fromHtml(Util.boldStart + getString(R.string.variation) + Util.boldStop + variantStr);
+            }
+            if (!thinkingEmpty)
+                thinking.append("\n");
+            thinking.append(cachedVariantSpan);
             thinkingEmpty = false;
         }
         thinking.setVisibility(thinkingEmpty ? View.GONE : View.VISIBLE);
