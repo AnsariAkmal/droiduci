@@ -33,7 +33,6 @@ import org.petero.droidfish.EngineOptions;
 import org.petero.droidfish.R;
 import android.app.ActivityManager;
 import android.content.Context;
-import android.os.Build;
 
 /** Engine running as a process started from an external resource. */
 public class ExternalEngine extends UCIEngineBase {
@@ -168,12 +167,12 @@ public class ExternalEngine extends UCIEngineBase {
     private void reNice() {
         try {
             int pid;
-            if (Build.VERSION.SDK_INT >= 33) {
-                pid = (int) engineProc.pid();
-            } else {
+            try {
                 java.lang.reflect.Field f = engineProc.getClass().getDeclaredField("pid");
                 f.setAccessible(true);
                 pid = f.getInt(engineProc);
+            } catch (NoSuchFieldException e) {
+                pid = ((Long) Process.class.getMethod("pid").invoke(engineProc)).intValue();
             }
             EngineUtil.reNice(pid, 0);
         } catch (Throwable ignore) {
