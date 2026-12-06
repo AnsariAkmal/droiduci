@@ -2342,6 +2342,7 @@ public class DroidFish extends AppCompatActivity
             if (evaluationBar != null) {
                 evaluationBar.setEvaluation(evalWhiteScore, evalIsMate, evalMateMoves, hasEval, cb != null && cb.flipped);
             }
+            updateMoveClassificationState();
         }
         updateThinkingInfo();
 
@@ -2351,7 +2352,6 @@ public class DroidFish extends AppCompatActivity
             lastComputationMillis = 0;
         }
         updateNotification();
-        updateMoveClassificationState();
     }
 
     private void updateMoveClassificationState() {
@@ -2435,7 +2435,7 @@ public class DroidFish extends AppCompatActivity
             if (currNode.moveClassification != null) {
                 cb.setMoveClassification(lastMove, currNode.moveClassification);
             } else {
-                cb.setMoveClassification(lastMove, MoveClassification.LOADING);
+                cb.setMoveClassification(lastMove, ctrl.computerBusy() ? MoveClassification.LOADING : MoveClassification.NONE);
             }
             return;
         }
@@ -4459,15 +4459,27 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
+    private Drawable whiteClockIcon;
+    private Drawable blackClockIcon;
+
     private CharSequence formatClockText(boolean isWhite, String text) {
         if (text == null) text = "";
         SpannableStringBuilder ssb = new SpannableStringBuilder("  " + text);
-        int resId = isWhite ? R.drawable.ic_clock_white_square : R.drawable.ic_clock_black_square;
-        Drawable d = ContextCompat.getDrawable(this, resId);
+        Drawable d = isWhite ? whiteClockIcon : blackClockIcon;
+        if (d == null) {
+            int resId = isWhite ? R.drawable.ic_clock_white_square : R.drawable.ic_clock_black_square;
+            d = ContextCompat.getDrawable(this, resId);
+            if (d != null) {
+                d = d.mutate();
+                int size = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10, getResources().getDisplayMetrics());
+                d.setBounds(0, 0, size, size);
+                if (isWhite)
+                    whiteClockIcon = d;
+                else
+                    blackClockIcon = d;
+            }
+        }
         if (d != null) {
-            d = d.mutate();
-            int size = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10, getResources().getDisplayMetrics());
-            d.setBounds(0, 0, size, size);
             CenteredImageSpan span = new CenteredImageSpan(d);
             ssb.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }

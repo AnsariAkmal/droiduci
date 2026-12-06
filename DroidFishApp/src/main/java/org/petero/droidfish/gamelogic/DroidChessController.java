@@ -1058,11 +1058,10 @@ public class DroidChessController {
         if (!computerPlayer.sameSearchId(searchId)) {
             if (analysis) {
                 Pair<Position, ArrayList<Move>> ph = game.getUCIHistory();
-                int effPV = Math.max(numPV, 2);
                 SearchRequest sr = SearchRequest.analyzeRequest(
                         searchId, ph.first, ph.second,
                         new Position(game.currPos()),
-                        game.haveDrawOffer(), engine, effPV);
+                        game.haveDrawOffer(), engine, numPV);
                 computerPlayer.queueAnalyzeRequest(sr);
             } else if (computersTurn || ponder) {
                 listener.clearSearchInfo(searchId);

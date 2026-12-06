@@ -824,8 +824,8 @@ public abstract class ChessBoard extends View {
             RectF arcRect = new RectF(cx - r, cy - r, cx + r, cy + r);
             canvas.drawArc(arcRect, loadingAngle, 270f, false, loadingArcPaint);
 
-            loadingAngle = (loadingAngle + 12f) % 360f;
-            postInvalidateOnAnimation();
+            loadingAngle = (loadingAngle + 18f) % 360f;
+            postInvalidateDelayed(50);
             return;
         }
 
