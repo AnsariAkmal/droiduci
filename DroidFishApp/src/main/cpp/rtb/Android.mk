@@ -11,8 +11,7 @@ ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
   # LOCAL_ARM_NEON := false
 endif
 
-LOCAL_CFLAGS    := --std=c++11 \
-	-I $(LOCAL_PATH)/sysport/ -I -DNDEBUG -Wall
+LOCAL_CFLAGS    := --std=c++11 -DNDEBUG -Wall
 
 LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
 

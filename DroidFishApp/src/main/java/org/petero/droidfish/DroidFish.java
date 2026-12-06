@@ -127,6 +127,7 @@ import android.os.Handler;
 import android.os.StrictMode;
 import android.os.Vibrator;
 import android.preference.PreferenceManager;
+import android.provider.Settings;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -632,6 +633,7 @@ public class DroidFish extends AppCompatActivity
         }
 
         startTourGuide();
+        maybeRequestAllFilesAccess();
     }
 
     @Override
@@ -738,10 +740,40 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
+    /** Prompt on Android 11+ to grant All Files Access so RTB/GTB tablebases and UCI .ini files work. */
+    private void maybeRequestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager())
+            return;
+        if (settings != null && settings.getBoolean("allFilesAccessDismissed", false))
+            return;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_name)
+                .setMessage("Grant 'All files access' so DroidUCI can read DroidFish tablebases (RTB/GTB), books, PGNs, and save UCI engine options.")
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } catch (ActivityNotFoundException e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                        } catch (ActivityNotFoundException ignore) {
+                        }
+                    }
+                })
+                .setNegativeButton(R.string.cancel, (dialog, which) -> {
+                    if (settings != null) {
+                        settings.edit().putBoolean("allFilesAccessDismissed", true).apply();
+                    }
+                })
+                .show();
+    }
+
     /** Create directory structure on SD card and internal storage. */
     private void createDirectories() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            storagePermission = PermissionState.GRANTED;
+            storagePermission = Environment.isExternalStorageManager()
+                    ? PermissionState.GRANTED : PermissionState.DENIED;
         } else if (storagePermission == PermissionState.UNKNOWN) {
             String extStorage = Manifest.permission.WRITE_EXTERNAL_STORAGE;
             if (ContextCompat.checkSelfPermission(this, extStorage) == 
@@ -1210,6 +1242,18 @@ public class DroidFish extends AppCompatActivity
     @Override
     protected void onResume() {
         lastVisibleMillis = 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                Environment.isExternalStorageManager() &&
+                storagePermission != PermissionState.GRANTED) {
+            storagePermission = PermissionState.GRANTED;
+            createDirectories();
+            Probe.getInstance().setPath(engineOptions.gtbPath, engineOptions.rtbPath, true);
+            setEgtbHints(cb != null ? cb.getSelectedSquare() : -1);
+            if (ctrl != null && settings != null) {
+                ctrl.setEngine("");
+                setEngine(settings.getString("engine", ""));
+            }
+        }
         if (ctrl != null)
             ctrl.setGuiPaused(false);
         notificationActive = true;
@@ -3058,7 +3102,7 @@ public class DroidFish extends AppCompatActivity
         }
         String title = getString(R.string.app_name);
         try {
-            PackageInfo pi = getPackageManager().getPackageInfo("org.petero.droidfish", 0);
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             title += " " + pi.versionName;
         } catch (NameNotFoundException ignore) {
         }
