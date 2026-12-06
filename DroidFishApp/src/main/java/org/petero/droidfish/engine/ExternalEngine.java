@@ -22,6 +22,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -49,6 +50,7 @@ public class ExternalEngine extends UCIEngineBase {
     private final LocalPipe inLines;
     private boolean startedOk;
     private boolean isRunning;
+    private volatile int enginePid = -1;
 
     public ExternalEngine(String engine, String workDir, Report report) {
         context = DroidFishApp.getContext();
@@ -174,9 +176,35 @@ public class ExternalEngine extends UCIEngineBase {
             } catch (NoSuchFieldException e) {
                 pid = ((Long) Process.class.getMethod("pid").invoke(engineProc)).intValue();
             }
+            enginePid = pid;
             EngineUtil.reNice(pid, 0);
         } catch (Throwable ignore) {
         }
+    }
+
+    private static String readCpusetCgroup(String procName) {
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/" + procName + "/cgroup"), 512)) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                int idx = line.indexOf(":cpuset:");
+                if (idx >= 0)
+                    return line.substring(idx + 8);
+            }
+        } catch (IOException ignore) {
+        }
+        return null;
+    }
+
+    /** True if engine process is trapped in background cpuset while app is in foreground. */
+    private boolean isThrottledInBackground() {
+        int pid = enginePid;
+        if (pid <= 0)
+            return false;
+        String selfCpuset = readCpusetCgroup("self");
+        if (selfCpuset == null || !(selfCpuset.equals("/top-app") || selfCpuset.equals("/foreground")))
+            return false;
+        String engCpuset = readCpusetCgroup(Integer.toString(pid));
+        return engCpuset != null && (engCpuset.equals("/background") || engCpuset.equals("/restricted"));
     }
 
     /** Remove all files except exePath from exeDir. */
@@ -246,6 +274,8 @@ public class ExternalEngine extends UCIEngineBase {
 
     @Override
     public boolean optionsOk(EngineOptions engineOptions) {
+        if (isThrottledInBackground())
+            return false;
         if (!optionsInitialized)
             return true;
         if (hashMB != getHashMB(engineOptions))
@@ -302,6 +332,7 @@ public class ExternalEngine extends UCIEngineBase {
             engineProc.destroy();
         }
         engineProc = null;
+        enginePid = -1;
         if (stdInThread != null)
             stdInThread.interrupt();
         if (stdErrThread != null)

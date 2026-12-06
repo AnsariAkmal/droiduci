@@ -1260,6 +1260,8 @@ public class DroidFish extends AppCompatActivity
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             Util.applySystemBarAppearance(this);
+            if (ctrl != null)
+                ctrl.ensureEngineForeground();
         }
     }
 

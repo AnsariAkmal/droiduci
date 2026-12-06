@@ -524,6 +524,12 @@ public class DroidComputerPlayer {
             shutdownEngine();
     }
 
+    /** True if running engine must be restarted to match current options/foreground cpuset. */
+    public final synchronized boolean needsEngineRestartForForeground() {
+        UCIEngine uci = uciEngine;
+        return (uci != null) && !uci.optionsOk(engineOptions);
+    }
+
     /** Tell engine to stop searching. */
     public final synchronized boolean stopSearch() {
         searchRequest = null;

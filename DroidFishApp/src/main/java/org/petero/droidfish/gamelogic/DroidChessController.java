@@ -198,6 +198,12 @@ public class DroidChessController {
         }
     }
 
+    /** Restart engine if it was left throttled in a background cpuset after returning to foreground. */
+    public final synchronized void ensureEngineForeground() {
+        if (computerPlayer != null && computerPlayer.needsEngineRestartForForeground())
+            restartSearch();
+    }
+
     /** Set engine. Restart computer thinking if appropriate. */
     public final synchronized void setEngine(String engine) {
         if (!engine.equals(this.engine)) {
