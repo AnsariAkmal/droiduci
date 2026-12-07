@@ -259,7 +259,7 @@ public class ExternalEngine extends UCIEngineBase {
 
     private static volatile int cachedSafeHashMB = -1;
 
-    /** Reduce too large hash sizes using a cached safe physical-RAM ceiling (25% RAM or JVM heap). */
+    /** Reduce too large hash sizes using a cached power-of-two RAM ceiling (25% total / 50% avail RAM or JVM heap). */
     private static int getHashMB(EngineOptions engineOptions) {
         int hashMB = engineOptions.hashMB;
         if (hashMB > 16 && !engineOptions.unSafeHash) {
@@ -272,14 +272,15 @@ public class ExternalEngine extends UCIEngineBase {
                     if (am != null && !am.isLowRamDevice()) {
                         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
                         am.getMemoryInfo(mi);
-                        long physCap = mi.totalMem / (4L * 1024L * 1024L);
+                        long totalCap = mi.totalMem / (4L * 1024L * 1024L);
+                        long availCap = mi.availMem / (2L * 1024L * 1024L);
+                        long physCap = Math.min(totalCap, availCap);
                         if (physCap > cap)
                             cap = physCap;
                     }
                 }
-                if (cap < 16)
-                    cap = 16;
-                maxMemMB = (int) Math.min(cap, Integer.MAX_VALUE);
+                int clamped = (int) Math.min(Math.max(cap, 16L), 1L << 30);
+                maxMemMB = Math.max(16, Integer.highestOneBit(clamped));
                 if (ctx != null)
                     cachedSafeHashMB = maxMemMB;
             }

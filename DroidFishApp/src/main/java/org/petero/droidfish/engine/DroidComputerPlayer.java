@@ -513,12 +513,23 @@ public class DroidComputerPlayer {
             handleIdleState();
     }
 
+    private static final long BG_CHECK_INTERVAL_NS = 2_000_000_000L;
+    private long lastBgCheckNs = 0L;
+
     private void killOldEngine(String engine) {
         boolean needShutDown = !engine.equals(engineState.engine);
         if (!needShutDown) {
             UCIEngine uci = uciEngine;
-            if (uci != null)
-                needShutDown = !uci.optionsOk(engineOptions) || uci.isThrottledInBackground();
+            if (uci != null) {
+                needShutDown = !uci.optionsOk(engineOptions);
+                if (!needShutDown) {
+                    long now = System.nanoTime();
+                    if (lastBgCheckNs == 0L || (now - lastBgCheckNs) >= BG_CHECK_INTERVAL_NS) {
+                        lastBgCheckNs = now;
+                        needShutDown = uci.isThrottledInBackground();
+                    }
+                }
+            }
         }
         if (needShutDown)
             shutdownEngine();

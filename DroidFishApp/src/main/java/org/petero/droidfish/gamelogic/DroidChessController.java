@@ -199,12 +199,18 @@ public class DroidChessController {
     }
 
     private volatile boolean fgRecoveryInFlight = false;
+    private volatile long fgRecoveryStartedAtNs = 0L;
+    private static final long FG_RECOVERY_TIMEOUT_NS = 5_000_000_000L;
 
     /** Restart engine off the UI thread if trapped in a background cgroup after returning to foreground. */
     public final synchronized void ensureEngineForeground() {
-        if (computerPlayer == null || fgRecoveryInFlight)
+        if (computerPlayer == null)
+            return;
+        long now = System.nanoTime();
+        if (fgRecoveryInFlight && (now - fgRecoveryStartedAtNs) < FG_RECOVERY_TIMEOUT_NS)
             return;
         fgRecoveryInFlight = true;
+        fgRecoveryStartedAtNs = now;
         final DroidComputerPlayer player = computerPlayer;
         new Thread(() -> {
             boolean posted = false;
@@ -271,6 +277,11 @@ public class DroidChessController {
     /** Return current engine identifier. */
     public final synchronized String getEngine() {
         return engine;
+    }
+
+    /** Return cache key identifying current engine and strength limit for node eval caching. */
+    public final synchronized String getEvalCacheKey() {
+        return engine + "#" + eloData().getEloToUse();
     }
 
     /** Notify controller that preferences has changed. */
@@ -675,6 +686,7 @@ public class DroidChessController {
 
     /** Shut down chess engine process. */
     public final synchronized void shutdownEngine() {
+        fgRecoveryInFlight = false;
         gameMode = new GameMode(GameMode.TWO_PLAYERS);
         abortSearch();
         computerPlayer.shutdownEngine();

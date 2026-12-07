@@ -2318,7 +2318,7 @@ public class DroidFish extends AppCompatActivity
         if (ti.hasScore) {
             GameTree.Node currNode = (ctrl != null && ctrl.getGame() != null && ctrl.getGame().tree != null)
                     ? ctrl.getGame().tree.currentNode : null;
-            String currentEngine = (ctrl != null) ? ctrl.getEngine() : "";
+            String currentEngine = (ctrl != null) ? ctrl.getEvalCacheKey() : "";
             boolean keepDeeperCachedEval = currNode != null
                     && currNode.evalScore != Integer.MIN_VALUE
                     && ti.depth < currNode.evalDepth
