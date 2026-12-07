@@ -2,7 +2,7 @@ name: Build DroidUCI Debug APK
 
 on:
   push:
-    branches: [ main, master, experimental ]
+    branches: [ main, master, experimental, target-sdk-35 ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:

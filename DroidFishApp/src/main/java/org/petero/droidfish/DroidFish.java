@@ -741,25 +741,29 @@ public class DroidFish extends AppCompatActivity
             return;
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.app_name)
-                .setMessage("Grant 'All files access' so DroidUCI can read DroidFish tablebases (RTB/GTB), books, PGNs, and save UCI engine options.")
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    try {
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                    } catch (ActivityNotFoundException e) {
-                        try {
-                            startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
-                        } catch (ActivityNotFoundException ignore) {
-                        }
-                    }
-                })
+                .setMessage(R.string.all_files_access_message)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> openAllFilesAccessSettings())
                 .setNegativeButton(R.string.cancel, (dialog, which) -> {
                     if (settings != null) {
                         settings.edit().putBoolean("allFilesAccessDismissed", true).apply();
                     }
                 })
                 .show();
+    }
+
+    private void openAllFilesAccessSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+            return;
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            } catch (ActivityNotFoundException ignore) {
+            }
+        }
     }
 
     /** Create directory structure on SD card and internal storage. */
@@ -825,7 +829,7 @@ public class DroidFish extends AppCompatActivity
     /** Return true if storage operations are available. */
     private boolean storageAvailable() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return true;
+            return Environment.isExternalStorageManager();
         }
         return storagePermission == PermissionState.GRANTED;
     }
@@ -3188,24 +3192,30 @@ public class DroidFish extends AppCompatActivity
     private Dialog selectEngineDialog(final boolean abortOnCancel) {
         final ArrayList<String> items = new ArrayList<>();
         final ArrayList<String> ids = new ArrayList<>();
+        final ArrayList<ChessEngine> oexMeta = new ArrayList<>();
+        final ArrayList<Boolean> isNetOrOex = new ArrayList<>();
         final String sep = File.separator;
         final String base = Environment.getExternalStorageDirectory() + sep + engineDir + sep;
 
         {
             ChessEngineResolver resolver = new ChessEngineResolver(this);
             List<ChessEngine> engines = resolver.resolveEngines();
-            ArrayList<Pair<String,String>> oexEngines = new ArrayList<>();
+            Collections.sort(engines, (lhs, rhs) -> {
+                String ln = lhs.getName() != null ? lhs.getName() : "";
+                String rn = rhs.getName() != null ? rhs.getName() : "";
+                return ln.compareTo(rn);
+            });
             for (ChessEngine engine : engines) {
                 if ((engine.getName() != null) && (engine.getFileName() != null) &&
                         (engine.getPackageName() != null)) {
-                    oexEngines.add(new Pair<>(EngineUtil.openExchangeFileName(engine),
-                            engine.getName()));
+                    ids.add(base + EngineUtil.openExchangeDir + sep + EngineUtil.openExchangeFileName(engine));
+                    String label = engine.isDirectExecSupported()
+                            ? engine.getName()
+                            : engine.getName() + " (unsupported APK)";
+                    items.add(label);
+                    oexMeta.add(engine);
+                    isNetOrOex.add(Boolean.TRUE);
                 }
-            }
-            Collections.sort(oexEngines, (lhs, rhs) -> lhs.second.compareTo(rhs.second));
-            for (Pair<String,String> eng : oexEngines) {
-                ids.add(base + EngineUtil.openExchangeDir + sep + eng.first);
-                items.add(eng.second);
             }
         }
 
@@ -3213,8 +3223,12 @@ public class DroidFish extends AppCompatActivity
             String[] fileNames = FileUtil.findFilesInDirectory(engineDir,
                                                                fname -> !reservedEngineName(fname));
             for (String file : fileNames) {
-                ids.add(base + file);
-                items.add(file);
+                String fullPath = base + file;
+                boolean isNet = EngineUtil.isNetEngine(fullPath);
+                ids.add(fullPath);
+                items.add(isNet ? file : file + " (unsupported binary)");
+                oexMeta.add(null);
+                isNetOrOex.add(isNet);
             }
         }
 
@@ -3237,6 +3251,25 @@ public class DroidFish extends AppCompatActivity
                     (dialog, item) -> {
                         if ((item < 0) || (item >= nEngines))
                             return;
+                        ChessEngine oex = oexMeta.get(item);
+                        if (oex != null && !oex.isDirectExecSupported()) {
+                            dialog.dismiss();
+                            new MaterialAlertDialogBuilder(DroidFish.this)
+                                    .setTitle(R.string.oex_extract_unsupported_title)
+                                    .setMessage(getString(R.string.oex_extract_unsupported_msg, oex.getName()))
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .show();
+                            return;
+                        }
+                        if (!isNetOrOex.get(item)) {
+                            dialog.dismiss();
+                            new MaterialAlertDialogBuilder(DroidFish.this)
+                                    .setTitle(R.string.uci_binary_unsupported_title)
+                                    .setMessage(getString(R.string.uci_binary_unsupported_msg, ids.get(item)))
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .show();
+                            return;
+                        }
                         Editor editor = settings.edit();
                         String engine = ids.get(item);
                         editor.putString("engine", engine);
@@ -4416,7 +4449,11 @@ public class DroidFish extends AppCompatActivity
                     .setContentText(contentText)
                     .setContentIntent(contentIntent)
                     .build();
-            notificationManagerCompat.notify(cpuUsage, notification);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED) {
+                notificationManagerCompat.notify(cpuUsage, notification);
+            }
         } else {
             notificationManagerCompat.cancel(cpuUsage);
         }

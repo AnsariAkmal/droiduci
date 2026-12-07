@@ -2,13 +2,13 @@ apply plugin: 'com.android.application'
 
 android {
     namespace 'org.petero.droidfish'
-    compileSdk 34
+    compileSdk 35
     ndkVersion '26.1.10909125'
 
     defaultConfig {
         applicationId "io.github.ansariakmal.droiduci"
         minSdkVersion 21
-        targetSdk 28
+        targetSdk 35
         versionCode 101
         versionName "1.91-alpha"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

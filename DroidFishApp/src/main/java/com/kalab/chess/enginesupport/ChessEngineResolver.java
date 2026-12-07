@@ -21,6 +21,7 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.ResolveInfo;
@@ -35,19 +36,27 @@ public class ChessEngineResolver {
     private static final String ENGINE_PROVIDER_MARKER = "intent.chess.provider.ENGINE";
     private static final String TAG = ChessEngineResolver.class.getSimpleName();
     private Context context;
-    private String target;
+    private String[] targets;
 
     public ChessEngineResolver(Context context) {
         super();
         this.context = context;
-        this.target = Build.CPU_ABI;
-        sanitizeArmV6Target();
+        String[] abis = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
+                ? Build.SUPPORTED_ABIS : new String[]{ Build.CPU_ABI };
+        if (abis == null || abis.length == 0) {
+            abis = new String[]{ Build.CPU_ABI };
+        }
+        this.targets = new String[abis.length];
+        for (int i = 0; i < abis.length; i++) {
+            this.targets[i] = sanitizeArmV6Target(abis[i]);
+        }
     }
 
-    private void sanitizeArmV6Target() {
-        if (this.target.startsWith("armeabi-v6")) {
-            this.target = "armeabi";
+    private static String sanitizeArmV6Target(String abi) {
+        if (abi != null && abi.startsWith("armeabi-v6")) {
+            return "armeabi";
         }
+        return abi;
     }
 
     public List<ChessEngine> resolveEngines() {
@@ -74,14 +83,18 @@ public class ChessEngineResolver {
                 Log.d(TAG, "authority=" + authority);
                 if (authority != null) {
                     try {
+                        ApplicationInfo appInfo = resolveInfo.activityInfo.applicationInfo;
+                        String nativeLibDir = appInfo != null ? appInfo.nativeLibraryDir : null;
+                        boolean extractLibs = appInfo != null
+                                && (appInfo.flags & ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS) != 0;
                         Resources resources = context
                                 .getPackageManager()
-                                .getResourcesForApplication(
-                                        resolveInfo.activityInfo.applicationInfo);
+                                .getResourcesForApplication(appInfo);
                         int resId = resources.getIdentifier("enginelist",
                                 "xml", packageName);
                         XmlResourceParser parser = resources.getXml(resId);
-                        parseEngineListXml(parser, authority, result, packageName);
+                        parseEngineListXml(parser, authority, result, packageName,
+                                nativeLibDir, extractLibs);
                     } catch (NameNotFoundException e) {
                         Log.e(TAG, e.getLocalizedMessage(), e);
                     }
@@ -92,7 +105,8 @@ public class ChessEngineResolver {
     }
 
     private void parseEngineListXml(XmlResourceParser parser, String authority,
-            List<ChessEngine> result, String packageName) {
+            List<ChessEngine> result, String packageName,
+            String nativeLibDir, boolean extractLibs) {
         try {
             int eventType = parser.getEventType();
             while (eventType != XmlResourceParser.END_DOCUMENT) {
@@ -107,11 +121,21 @@ public class ChessEngineResolver {
                                     "name");
                             String targetSpecification = parser
                                     .getAttributeValue(null, "target");
-                            String[] targets = targetSpecification.split("\\|");
-                            for (String cpuTarget : targets) {
-                                if (target.equals(cpuTarget)) {
-                                    result.add(new ChessEngine(title, fileName,
-                                            authority, packageName));
+                            if (targetSpecification != null) {
+                                String[] engineTargets = targetSpecification.split("\\|");
+                                boolean matched = false;
+                                for (String supported : targets) {
+                                    for (String cpuTarget : engineTargets) {
+                                        if (supported != null && supported.equals(cpuTarget)) {
+                                            result.add(new ChessEngine(title, fileName,
+                                                    authority, packageName,
+                                                    nativeLibDir, extractLibs));
+                                            matched = true;
+                                            break;
+                                        }
+                                    }
+                                    if (matched)
+                                        break;
                                 }
                             }
                         }
@@ -134,7 +158,6 @@ public class ChessEngineResolver {
      *            the cpu target to set
      */
     public void setTarget(String target) {
-        this.target = target;
-        sanitizeArmV6Target();
+        this.targets = new String[]{ sanitizeArmV6Target(target) };
     }
 }

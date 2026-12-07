@@ -74,11 +74,7 @@ public class ExternalEngine extends UCIEngineBase {
     @Override
     protected void startProcess() {
         try {
-            File exeDir = new File(context.getFilesDir(), "engine");
-            exeDir.mkdir();
-            String exePath = copyFile(engineFileName, exeDir);
-            chmod(exePath);
-            cleanUpExeDir(exeDir, exePath);
+            String exePath = resolveExecutablePath();
             ProcessBuilder pb = new ProcessBuilder(exePath);
             if (engineWorkDir.canRead() && engineWorkDir.isDirectory())
                 pb.directory(engineWorkDir);
@@ -216,25 +212,6 @@ public class ExternalEngine extends UCIEngineBase {
                 engPath.startsWith("/restricted") || engPath.startsWith("/system-background"));
     }
 
-    /** Remove all files except exePath from exeDir. */
-    private void cleanUpExeDir(File exeDir, String exePath) {
-        try {
-            exePath = new File(exePath).getCanonicalPath();
-            File[] files = exeDir.listFiles();
-            if (files == null)
-                return;
-            for (File f : files) {
-                if (!f.getCanonicalPath().equals(exePath) && !keepExeDirFile(f))
-                    f.delete();
-            }
-        } catch (IOException ignore) {
-        }
-    }
-
-    private boolean keepExeDirFile(File f) {
-        return false;
-    }
-
     private int hashMB = -1;
     private String gaviotaTbPath = "";
     private String syzygyPath = "";
@@ -355,26 +332,8 @@ public class ExternalEngine extends UCIEngineBase {
             stdErrThread.interrupt();
     }
 
-    protected String copyFile(File from, File exeDir) throws IOException {
-        File to = new File(exeDir, "engine.exe");
-        new File(internalSFPath()).delete();
-        if (to.exists() && (from.length() == to.length()) && (from.lastModified() == to.lastModified()))
-            return to.getAbsolutePath();
-        try (FileInputStream fis = new FileInputStream(from);
-             FileChannel inFC = fis.getChannel();
-             FileOutputStream fos = new FileOutputStream(to);
-             FileChannel outFC = fos.getChannel()) {
-            long cnt = outFC.transferFrom(inFC, 0, inFC.size());
-            if (cnt < inFC.size())
-                throw new IOException("File copy failed");
-        } finally {
-            to.setLastModified(from.lastModified());
-        }
-        return to.getAbsolutePath();
-    }
-
-    protected void chmod(String exePath) throws IOException {
-        if (!EngineUtil.chmod(exePath))
-            throw new IOException("chmod failed");
+    /** Resolve executable path for this engine; standalone UCI binaries are gated at targetSdk 35. */
+    protected String resolveExecutablePath() throws IOException {
+        throw new IOException(context.getString(R.string.uci_binary_unsupported_short));
     }
 }

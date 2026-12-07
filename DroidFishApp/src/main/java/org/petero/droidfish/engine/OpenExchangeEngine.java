@@ -18,20 +18,16 @@
 
 package org.petero.droidfish.engine;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.util.List;
 
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
+import org.petero.droidfish.R;
 
 import com.kalab.chess.enginesupport.ChessEngine;
 import com.kalab.chess.enginesupport.ChessEngineResolver;
 
-/** Engine imported from a different android app, resolved using the open exchange format. */
+/** Engine imported from a different Android app, executed directly from its read-only nativeLibraryDir. */
 public class OpenExchangeEngine extends ExternalEngine {
 
     public OpenExchangeEngine(String engine, String workDir, Report report) {
@@ -39,56 +35,22 @@ public class OpenExchangeEngine extends ExternalEngine {
     }
 
     @Override
-    protected String copyFile(File from, File exeDir) throws IOException {
-        new File(internalSFPath()).delete();
+    protected String resolveExecutablePath() throws IOException {
         ChessEngineResolver resolver = new ChessEngineResolver(context);
         List<ChessEngine> engines = resolver.resolveEngines();
         for (ChessEngine engine : engines) {
-            if (EngineUtil.openExchangeFileName(engine).equals(from.getName())) {
-                File target = new File(exeDir, engine.getFileName());
-                String pkgStamp = getOexPackageStamp(engine);
-                File metaFile = new File(context.getFilesDir(), "oex_engine.meta");
-                if (pkgStamp != null && isCachedBinaryValid(target, metaFile, pkgStamp)) {
-                    return target.getAbsolutePath();
+            if (EngineUtil.openExchangeFileName(engine).equals(engineFileName.getName())) {
+                if (!engine.isExtractNativeLibs()) {
+                    throw new IOException(context.getString(R.string.oex_extract_unsupported_msg, engine.getName()));
                 }
-                File engineFile = engine.copyToFiles(context.getContentResolver(), exeDir);
-                if (pkgStamp != null) {
-                    writeCacheMeta(metaFile, pkgStamp + "|" + engineFile.length());
+                File nativeBin = engine.getNativeLibraryPath();
+                if (nativeBin == null || !nativeBin.exists() || !nativeBin.canExecute()) {
+                    throw new IOException("Engine binary not executable in nativeLibraryDir: "
+                            + (nativeBin != null ? nativeBin.getAbsolutePath() : "null"));
                 }
-                return engineFile.getAbsolutePath();
+                return nativeBin.getAbsolutePath();
             }
         }
         throw new IOException("Engine not found");
-    }
-
-    private String getOexPackageStamp(ChessEngine engine) {
-        String pkg = engine.getPackageName();
-        String file = engine.getFileName();
-        if (pkg == null || file == null)
-            return null;
-        try {
-            PackageInfo pi = context.getPackageManager().getPackageInfo(pkg, 0);
-            return pkg + "|" + file + "|" + pi.lastUpdateTime + "|" + pi.versionCode;
-        } catch (PackageManager.NameNotFoundException ignore) {
-            return null;
-        }
-    }
-
-    private static boolean isCachedBinaryValid(File target, File metaFile, String pkgStamp) {
-        if (!target.exists() || target.length() <= 0 || !metaFile.exists())
-            return false;
-        try (BufferedReader br = new BufferedReader(new FileReader(metaFile), 256)) {
-            String line = br.readLine();
-            return (pkgStamp + "|" + target.length()).equals(line);
-        } catch (IOException ignore) {
-            return false;
-        }
-    }
-
-    private static void writeCacheMeta(File metaFile, String value) {
-        try (FileWriter fw = new FileWriter(metaFile, false)) {
-            fw.write(value);
-        } catch (IOException ignore) {
-        }
     }
 }

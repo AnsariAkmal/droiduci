@@ -36,7 +36,10 @@ import android.widget.ImageButton;
 import android.widget.ListView;
 import android.widget.TextView;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 public final class Util {
@@ -152,6 +155,9 @@ public final class Util {
         }
 
         if (decorView != null) {
+            if (Build.VERSION.SDK_INT >= 35) {
+                applySystemBarInsets(a.findViewById(android.R.id.content));
+            }
             decorView.post(() -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     int color = isDark ? 0xFF1D2024 : 0xFFEBEFF3;
@@ -189,6 +195,20 @@ public final class Util {
                     c.setAppearanceLightNavigationBars(!isDark);
                 }
             });
+        }
+    }
+
+    /** Apply system bar and display cutout padding so edge-to-edge on Android 15+ does not clip content. */
+    public static void applySystemBarInsets(View target) {
+        if (target == null) return;
+        ViewCompat.setOnApplyWindowInsetsListener(target, (v, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        if (ViewCompat.isAttachedToWindow(target)) {
+            ViewCompat.requestApplyInsets(target);
         }
     }
 

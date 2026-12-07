@@ -842,5 +842,11 @@ If you are running on battery power, it is recommended that you change settings 
     </string-array>
     <string name="browse_files">Browse Files…</string>
     <string name="no_engine">No engine</string>
-    <string name="no_engines_found">No UCI/OEX engines found. Install an OEX engine APK (such as from droiduci-engines) or place a UCI engine binary in DroidFish/uci.</string>
+    <string name="no_engines_found">No UCI/OEX engines found. Install an OEX engine APK (such as from droiduci-engines) or place a NetworkEngine (NETE) config in DroidFish/uci.</string>
+    <string name="all_files_access_message">Grant \'All files access\' so DroidUCI can read DroidFish tablebases (RTB/GTB), books, PGNs, external NNUE/Lc0 weights, and save UCI engine options.</string>
+    <string name="oex_extract_unsupported_title">Unsupported OEX Engine APK</string>
+    <string name="oex_extract_unsupported_msg">\"%1$s\" cannot be executed under Android 15 (targetSdk 35) because its APK does not extract native libraries (extractNativeLibs=\"false\").\n\nAlternative: Install an extracted OEX APK from github.com/AnsariAkmal/droiduci-engines or use a NetworkEngine (NETE) config.</string>
+    <string name="uci_binary_unsupported_title">Standalone UCI Binaries Unsupported</string>
+    <string name="uci_binary_unsupported_msg">Android 10+ (targetSdk 35) blocks executing standalone binaries from %1$s.\n\nAlternatives:\n• Install an OEX engine APK (e.g. github.com/AnsariAkmal/droiduci-engines)\n• Use a NetworkEngine (NETE) configuration in DroidFish/uci/</string>
+    <string name="uci_binary_unsupported_short">Android 10+ blocks executing standalone UCI binaries from DroidFish/uci/. Use an OEX engine APK or NetworkEngine.</string>
 </resources>

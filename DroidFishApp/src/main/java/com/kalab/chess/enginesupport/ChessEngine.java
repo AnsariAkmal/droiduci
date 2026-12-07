@@ -29,12 +29,21 @@ public class ChessEngine {
     private String fileName;
     private String authority;
     private String packageName;
+    private String nativeLibraryDir;
+    private boolean extractNativeLibs;
 
     public ChessEngine(String name, String fileName, String authority, String packageName) {
+        this(name, fileName, authority, packageName, null, true);
+    }
+
+    public ChessEngine(String name, String fileName, String authority, String packageName,
+                       String nativeLibraryDir, boolean extractNativeLibs) {
         this.name = name;
         this.fileName = fileName;
         this.authority = authority;
         this.packageName = packageName;
+        this.nativeLibraryDir = nativeLibraryDir;
+        this.extractNativeLibs = extractNativeLibs;
     }
 
     public String getName() {
@@ -43,6 +52,28 @@ public class ChessEngine {
 
     public String getFileName() {
         return this.fileName;
+    }
+
+    public String getNativeLibraryDir() {
+        return this.nativeLibraryDir;
+    }
+
+    public boolean isExtractNativeLibs() {
+        return this.extractNativeLibs;
+    }
+
+    public File getNativeLibraryPath() {
+        if (nativeLibraryDir == null || fileName == null)
+            return null;
+        return new File(nativeLibraryDir, fileName);
+    }
+
+    public boolean isDirectExecSupported() {
+        if (!extractNativeLibs)
+            return false;
+        File lib = getNativeLibraryPath();
+        return lib != null && lib.exists() && lib.canExecute();
+    }
     }
 
     public Uri getUri() {
