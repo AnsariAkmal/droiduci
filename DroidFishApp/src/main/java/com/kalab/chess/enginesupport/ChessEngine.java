@@ -74,7 +74,6 @@ public class ChessEngine {
         File lib = getNativeLibraryPath();
         return lib != null && lib.exists() && lib.canExecute();
     }
-    }
 
     public Uri getUri() {
         return Uri.parse("content://" + authority + "/" + fileName);
