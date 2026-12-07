@@ -173,7 +173,7 @@ public class ExternalEngine extends UCIEngineBase {
                 java.lang.reflect.Field f = engineProc.getClass().getDeclaredField("pid");
                 f.setAccessible(true);
                 pid = f.getInt(engineProc);
-            } catch (NoSuchFieldException e) {
+            } catch (ReflectiveOperationException | SecurityException e) {
                 pid = ((Long) Process.class.getMethod("pid").invoke(engineProc)).intValue();
             }
             enginePid = pid;
@@ -280,7 +280,8 @@ public class ExternalEngine extends UCIEngineBase {
                 if (cap < 16)
                     cap = 16;
                 maxMemMB = (int) Math.min(cap, Integer.MAX_VALUE);
-                cachedSafeHashMB = maxMemMB;
+                if (ctx != null)
+                    cachedSafeHashMB = maxMemMB;
             }
             if (hashMB > maxMemMB)
                 hashMB = maxMemMB;

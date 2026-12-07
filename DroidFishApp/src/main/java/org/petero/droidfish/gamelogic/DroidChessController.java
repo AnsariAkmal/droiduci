@@ -51,7 +51,7 @@ import org.petero.droidfish.gamelogic.GameTree.Node;
 
 /** The glue between the chess engine and the GUI. */
 public class DroidChessController {
-    private DroidComputerPlayer computerPlayer = null;
+    private volatile DroidComputerPlayer computerPlayer = null;
     private PgnToken.PgnTokenReceiver gameTextListener;
     private BookOptions bookOptions = new BookOptions();
     private EngineOptions engineOptions = new EngineOptions();
@@ -201,27 +201,35 @@ public class DroidChessController {
     private volatile boolean fgRecoveryInFlight = false;
 
     /** Restart engine off the UI thread if trapped in a background cgroup after returning to foreground. */
-    public final void ensureEngineForeground() {
+    public final synchronized void ensureEngineForeground() {
         if (computerPlayer == null || fgRecoveryInFlight)
             return;
         fgRecoveryInFlight = true;
         final int expectedSearchId = searchId;
+        final DroidComputerPlayer player = computerPlayer;
         new Thread(() -> {
+            boolean posted = false;
             try {
-                if (computerPlayer != null && computerPlayer.shutdownIfThrottledInBackground()) {
+                if (player.shutdownIfThrottledInBackground()) {
                     gui.runOnUIThread(() -> resumeAfterBackgroundRecovery(expectedSearchId));
+                    posted = true;
                 }
             } finally {
-                fgRecoveryInFlight = false;
+                if (!posted)
+                    fgRecoveryInFlight = false;
             }
         }, "fg-cgroup-check").start();
     }
 
     private synchronized void resumeAfterBackgroundRecovery(int expectedSearchId) {
-        if (searchId == expectedSearchId && game != null && computerPlayer != null) {
-            abortSearch();
-            updateComputeThreads();
-            updateGUI();
+        try {
+            if (searchId == expectedSearchId && game != null && computerPlayer != null) {
+                abortSearch();
+                updateComputeThreads();
+                updateGUI();
+            }
+        } finally {
+            fgRecoveryInFlight = false;
         }
     }
 
