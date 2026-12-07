@@ -6,7 +6,7 @@ android {
     ndkVersion '26.1.10909125'
 
     defaultConfig {
-        applicationId "org.petero.droiduci"
+        applicationId "io.github.ansariakmal.droiduci"
         minSdkVersion 21
         targetSdk 28
         versionCode 100
