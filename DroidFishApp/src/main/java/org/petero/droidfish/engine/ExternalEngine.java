@@ -39,7 +39,7 @@ import android.content.Context;
 public class ExternalEngine extends UCIEngineBase {
     protected final Context context;
 
-    private File engineFileName;
+    protected final File engineFileName;
     private File engineWorkDir;
     private final Report report;
     private Process engineProc;
