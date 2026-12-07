@@ -205,13 +205,12 @@ public class DroidChessController {
         if (computerPlayer == null || fgRecoveryInFlight)
             return;
         fgRecoveryInFlight = true;
-        final int expectedSearchId = searchId;
         final DroidComputerPlayer player = computerPlayer;
         new Thread(() -> {
             boolean posted = false;
             try {
                 if (player.shutdownIfThrottledInBackground()) {
-                    gui.runOnUIThread(() -> resumeAfterBackgroundRecovery(expectedSearchId));
+                    gui.runOnUIThread(this::resumeAfterBackgroundRecovery);
                     posted = true;
                 }
             } finally {
@@ -221,9 +220,9 @@ public class DroidChessController {
         }, "fg-cgroup-check").start();
     }
 
-    private synchronized void resumeAfterBackgroundRecovery(int expectedSearchId) {
+    private synchronized void resumeAfterBackgroundRecovery() {
         try {
-            if (searchId == expectedSearchId && game != null && computerPlayer != null) {
+            if (game != null && computerPlayer != null && computerPlayer.isEngineStopped()) {
                 abortSearch();
                 updateComputeThreads();
                 updateGUI();

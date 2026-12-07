@@ -536,6 +536,11 @@ public class DroidComputerPlayer {
         return true;
     }
 
+    /** True when engine is stopped and no search request is queued. */
+    public final synchronized boolean isEngineStopped() {
+        return engineState.state == MainState.DEAD && searchRequest == null;
+    }
+
     /** Tell engine to stop searching. */
     public final synchronized boolean stopSearch() {
         searchRequest = null;
@@ -909,11 +914,9 @@ public class DroidComputerPlayer {
         listener.notifySearchResult(sr.searchId, bestMove, nextPonderMove);
     }
 
-    private final ArrayList<String> tokenizeBuf = new ArrayList<>(64);
-
     /** Convert a string to tokens by splitting at whitespace characters without regex overhead. */
     private String[] tokenize(String cmdLine) {
-        tokenizeBuf.clear();
+        ArrayList<String> tokens = new ArrayList<>(16);
         int len = cmdLine.length();
         int i = 0;
         while (i < len) {
@@ -924,9 +927,9 @@ public class DroidComputerPlayer {
             int start = i;
             while (i < len && cmdLine.charAt(i) > ' ')
                 i++;
-            tokenizeBuf.add(cmdLine.substring(start, i));
+            tokens.add(cmdLine.substring(start, i));
         }
-        return tokenizeBuf.toArray(new String[0]);
+        return tokens.toArray(new String[0]);
     }
 
     /** Check if a draw claim is allowed, possibly after playing "move".

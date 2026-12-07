@@ -2242,6 +2242,8 @@ public class DroidFish extends AppCompatActivity
                 evalMateMoves = 0;
                 if (currNode != null) {
                     currNode.evalScore = evalWhiteScore;
+                    currNode.evalDepth = Integer.MAX_VALUE;
+                    currNode.evalEngine = "";
                     currNode.evalIsMate = true;
                     currNode.evalMateMoves = 0;
                 }
@@ -2252,6 +2254,8 @@ public class DroidFish extends AppCompatActivity
                 evalMateMoves = 0;
                 if (currNode != null) {
                     currNode.evalScore = 0;
+                    currNode.evalDepth = Integer.MAX_VALUE;
+                    currNode.evalEngine = "";
                     currNode.evalIsMate = false;
                     currNode.evalMateMoves = 0;
                 }
@@ -2314,9 +2318,11 @@ public class DroidFish extends AppCompatActivity
         if (ti.hasScore) {
             GameTree.Node currNode = (ctrl != null && ctrl.getGame() != null && ctrl.getGame().tree != null)
                     ? ctrl.getGame().tree.currentNode : null;
+            String currentEngine = (ctrl != null) ? ctrl.getEngine() : "";
             boolean keepDeeperCachedEval = currNode != null
                     && currNode.evalScore != Integer.MIN_VALUE
-                    && ti.depth < currNode.evalDepth;
+                    && ti.depth < currNode.evalDepth
+                    && currentEngine.equals(currNode.evalEngine);
             hasEval = true;
             if (keepDeeperCachedEval) {
                 evalWhiteScore = currNode.evalScore;
@@ -2329,6 +2335,7 @@ public class DroidFish extends AppCompatActivity
                 if (currNode != null) {
                     currNode.evalScore = ti.whiteScore;
                     currNode.evalDepth = ti.depth;
+                    currNode.evalEngine = currentEngine;
                     currNode.evalIsMate = ti.isMate;
                     currNode.evalMateMoves = ti.mateMoves;
                     currNode.hasSecondScore = ti.hasSecondScore;
@@ -2399,6 +2406,8 @@ public class DroidFish extends AppCompatActivity
                 whiteWins = (currPos != null) ? !currPos.whiteMove : true;
             }
             currNode.evalScore = whiteWins ? 30000 : -30000;
+            currNode.evalDepth = Integer.MAX_VALUE;
+            currNode.evalEngine = "";
             currNode.evalIsMate = true;
             currNode.evalMateMoves = 0;
             hasEval = true;
@@ -2430,6 +2439,8 @@ public class DroidFish extends AppCompatActivity
         }
         if (isStalemate) {
             currNode.evalScore = 0;
+            currNode.evalDepth = Integer.MAX_VALUE;
+            currNode.evalEngine = "";
             currNode.evalIsMate = false;
             currNode.evalMateMoves = 0;
             hasEval = true;

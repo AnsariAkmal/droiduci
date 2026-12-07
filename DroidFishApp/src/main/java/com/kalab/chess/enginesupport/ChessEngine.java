@@ -60,6 +60,8 @@ public class ChessEngine {
     public void copyUri(final ContentResolver contentResolver,
             final Uri source, String targetFilePath) throws IOException {
         InputStream istream = contentResolver.openInputStream(source);
+        if (istream == null)
+            throw new IOException("Unable to open engine stream: " + source);
         copyFile(istream, targetFilePath);
     }
 
