@@ -849,4 +849,5 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="uci_binary_unsupported_title">Standalone UCI Binaries Unsupported</string>
     <string name="uci_binary_unsupported_msg">Android 10+ (targetSdk 35) blocks executing standalone binaries from %1$s.\n\nAlternatives:\n• Install an OEX engine APK (e.g. github.com/AnsariAkmal/droiduci-engines)\n• Use a NetworkEngine (NETE) configuration in DroidFish/uci/</string>
     <string name="uci_binary_unsupported_short">Android 10+ blocks executing standalone UCI binaries from DroidFish/uci/. Use an OEX engine APK or NetworkEngine.</string>
+    <string name="engine_file_import_failed">Failed to resolve or import selected file for engine use</string>
 </resources>

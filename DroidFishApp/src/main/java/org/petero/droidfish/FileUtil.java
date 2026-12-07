@@ -23,6 +23,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 
 import java.io.BufferedReader;
@@ -241,5 +242,80 @@ public class FileUtil {
 
     public static String getFilePathFromUri(Uri uri) {
         return getFilePathFromUri(DroidFishApp.getContext(), uri);
+    }
+
+    /** Resolve a picked document URI to a direct /storage/emulated/0 path if accessible, or copy to engine_data/. */
+    public static String resolveEngineFileUri(Context context, Uri uri) {
+        if (context == null || uri == null)
+            return null;
+        if ("file".equals(uri.getScheme()))
+            return uri.getPath();
+        String direct = tryResolvePrimaryExternalPath(uri, false);
+        if (direct != null && new File(direct).canRead())
+            return direct;
+        String displayName = queryDisplayName(context, uri, "engine_file_" + System.currentTimeMillis());
+        File baseDir = context.getExternalFilesDir(null);
+        if (baseDir == null)
+            baseDir = context.getFilesDir();
+        File targetDir = new File(baseDir, "engine_data");
+        targetDir.mkdirs();
+        File dest = new File(targetDir, new File(displayName).getName());
+        try (InputStream in = context.getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(dest)) {
+            if (in == null)
+                return null;
+            byte[] buf = new byte[16384];
+            int len;
+            while ((len = in.read(buf)) > 0) {
+                out.write(buf, 0, len);
+            }
+            return dest.getAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Resolve a picked directory tree URI to a direct /storage/emulated/0 path if accessible. */
+    public static String resolveEngineTreeUri(Uri treeUri) {
+        if (treeUri == null)
+            return null;
+        String direct = tryResolvePrimaryExternalPath(treeUri, true);
+        if (direct != null && new File(direct).isDirectory())
+            return direct;
+        return null;
+    }
+
+    private static String tryResolvePrimaryExternalPath(Uri uri, boolean isTree) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT)
+            return null;
+        if (!"com.android.externalstorage.documents".equals(uri.getAuthority()))
+            return null;
+        try {
+            String docId = isTree
+                    ? DocumentsContract.getTreeDocumentId(uri)
+                    : DocumentsContract.getDocumentId(uri);
+            if (docId != null && docId.startsWith("primary:")) {
+                String rel = docId.substring("primary:".length());
+                File root = Environment.getExternalStorageDirectory();
+                return rel.isEmpty() ? root.getAbsolutePath() : new File(root, rel).getAbsolutePath();
+            }
+        } catch (Exception ignore) {
+        }
+        return null;
+    }
+
+    private static String queryDisplayName(Context context, Uri uri, String fallback) {
+        try (Cursor c = context.getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = c.getString(idx);
+                    if (name != null && !name.isEmpty())
+                        return name;
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return fallback;
     }
 }

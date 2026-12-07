@@ -25,8 +25,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
+import android.provider.DocumentsContract;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
@@ -36,6 +38,7 @@ import android.widget.AdapterView.OnItemSelectedListener;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.databinding.DataBindingUtil;
 
@@ -81,13 +84,17 @@ public class EditOptions extends AppCompatActivity {
         workDir = (String) i.getSerializableExtra("org.petero.droidfish.workDir");
         hasBrowser = (Boolean) i.getSerializableExtra("org.petero.droidfish.localEngine");
         if (uciOpts != null) {
-            if (hasBrowser)
-                hasBrowser = FileBrowseUtil.hasBrowser(getPackageManager(), false);
             initUI();
         } else {
             setResult(RESULT_CANCELED);
             finish();
         }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                sendBackResult();
+            }
+        });
     }
 
     @Override
@@ -254,8 +261,7 @@ public class EditOptions extends AppCompatActivity {
                     so.set(s.toString());
                 }
             });
-            boolean isFileOption = hasBrowser && (o.name.toLowerCase().contains("file") ||
-                                                  o.name.toLowerCase().contains("path"));
+            boolean isFileOption = hasBrowser && isFileOrPathOption(o.name);
             FileBrowseUtil.setBrowseImage(getResources(), holder.eoBrowse, isFileOption);
             holder.eoBrowse.setOnClickListener(view -> browseFile(so, holder.eoValue));
             return holder.getRoot();
@@ -265,38 +271,79 @@ public class EditOptions extends AppCompatActivity {
         }
     }
 
+    private static boolean isFileOrPathOption(String name) {
+        if (name == null)
+            return false;
+        String lower = name.toLowerCase(Locale.US);
+        return lower.contains("file") || lower.contains("path")
+                || lower.contains("book") || lower.contains("weight")
+                || lower.contains("nnue") || lower.contains("net")
+                || lower.contains("eval") || lower.contains("dir")
+                || lower.contains("syzygy") || lower.contains("gaviota")
+                || lower.contains("personality");
+    }
+
+    private static boolean isDirectoryOption(String name) {
+        if (name == null)
+            return false;
+        String lower = name.toLowerCase(Locale.US);
+        return (lower.endsWith("path") || lower.endsWith("dir")) && !lower.contains("file");
+    }
+
     private void browseFile(UCIOptions.StringOption so, EditText textField) {
-        String currentFile = so.getStringValue();
-        String sep = File.separator;
-        if (!currentFile.contains(sep))
-            currentFile = workDir + sep + currentFile;
-        Intent i = new Intent(FileBrowseUtil.getPickAction(false));
-        i.setData(Uri.fromFile(new File(currentFile)));
-        i.putExtra("org.openintents.extra.TITLE", getString(R.string.select_file));
+        boolean pickDir = isDirectoryOption(so.name);
+        Intent i = new Intent(pickDir ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
+        if (!pickDir) {
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+        }
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Uri initial = Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADroidFish");
+            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial);
+        }
         try {
-            startActivityForResult(i, RESULT_OI_SELECT_FILE);
             currentStringOption = so;
             currentTextField = textField;
+            startActivityForResult(i, pickDir ? RESULT_SELECT_TREE : RESULT_SELECT_FILE);
         } catch (ActivityNotFoundException ignore) {
+            currentStringOption = null;
+            currentTextField = null;
         }
     }
 
-    static private final int RESULT_OI_SELECT_FILE = 0;
+    static private final int RESULT_SELECT_FILE = 0;
+    static private final int RESULT_SELECT_TREE = 1;
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        switch (requestCode) {
-        case RESULT_OI_SELECT_FILE:
-            if (resultCode == RESULT_OK && currentStringOption != null) {
-                String pathName = FileUtil.getFilePathFromUri(data.getData());
-                if (pathName != null && currentTextField != null) {
-                    if (currentStringOption.set(pathName))
-                        currentTextField.setText(pathName);
-                }
-            }
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null
+                || currentStringOption == null || currentTextField == null) {
             currentStringOption = null;
             currentTextField = null;
-            break;
+            return;
+        }
+        final Uri uri = data.getData();
+        final UCIOptions.StringOption opt = currentStringOption;
+        final EditText field = currentTextField;
+        currentStringOption = null;
+        currentTextField = null;
+        final boolean isTree = (requestCode == RESULT_SELECT_TREE);
+        if (requestCode == RESULT_SELECT_FILE || requestCode == RESULT_SELECT_TREE) {
+            new Thread(() -> {
+                String pathName = isTree
+                        ? FileUtil.resolveEngineTreeUri(uri)
+                        : FileUtil.resolveEngineFileUri(EditOptions.this, uri);
+                runOnUiThread(() -> {
+                    if (pathName != null) {
+                        if (opt.set(pathName))
+                            field.setText(pathName);
+                    } else {
+                        DroidFishApp.toast(R.string.engine_file_import_failed, android.widget.Toast.LENGTH_SHORT);
+                    }
+                });
+            }, "resolve-engine-file").start();
         }
     }
 

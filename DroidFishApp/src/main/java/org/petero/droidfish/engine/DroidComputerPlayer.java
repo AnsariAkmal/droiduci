@@ -301,13 +301,22 @@ public class DroidComputerPlayer {
 
     public synchronized void setEngineUCIOptions(Map<String,String> uciOptions) {
         pendingOptions.putAll(uciOptions);
-        boolean modified = true;
-        if (engineState.state == MainState.IDLE)
-            modified = applyPendingOptions();
-        if (modified) {
-            UCIEngine uci = uciEngine;
-            if (uci != null)
+        UCIEngine uci = uciEngine;
+        if (uci == null)
+            return;
+        if (engineState.state == MainState.IDLE) {
+            if (applyPendingOptions())
                 uci.saveIniFile(getUCIOptions());
+        } else {
+            UCIOptions snapshot = getUCIOptions();
+            if (snapshot != null) {
+                for (Map.Entry<String,String> ent : uciOptions.entrySet()) {
+                    UCIOptions.OptionBase o = snapshot.getOption(ent.getKey().toLowerCase(java.util.Locale.US));
+                    if (o != null)
+                        o.setFromString(ent.getValue());
+                }
+                uci.saveIniFile(snapshot);
+            }
         }
     }
 
