@@ -2312,14 +2312,23 @@ public class DroidFish extends AppCompatActivity
         }
 
         if (ti.hasScore) {
+            GameTree.Node currNode = (ctrl != null && ctrl.getGame() != null && ctrl.getGame().tree != null)
+                    ? ctrl.getGame().tree.currentNode : null;
+            boolean keepDeeperCachedEval = currNode != null
+                    && currNode.evalScore != Integer.MIN_VALUE
+                    && ti.depth < currNode.evalDepth;
             hasEval = true;
-            evalWhiteScore = ti.whiteScore;
-            evalIsMate = ti.isMate;
-            evalMateMoves = ti.mateMoves;
-            if (ctrl != null && ctrl.getGame() != null && ctrl.getGame().tree != null) {
-                GameTree.Node currNode = ctrl.getGame().tree.currentNode;
+            if (keepDeeperCachedEval) {
+                evalWhiteScore = currNode.evalScore;
+                evalIsMate = currNode.evalIsMate;
+                evalMateMoves = currNode.evalMateMoves;
+            } else {
+                evalWhiteScore = ti.whiteScore;
+                evalIsMate = ti.isMate;
+                evalMateMoves = ti.mateMoves;
                 if (currNode != null) {
                     currNode.evalScore = ti.whiteScore;
+                    currNode.evalDepth = ti.depth;
                     currNode.evalIsMate = ti.isMate;
                     currNode.evalMateMoves = ti.mateMoves;
                     currNode.hasSecondScore = ti.hasSecondScore;

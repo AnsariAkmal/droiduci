@@ -1037,6 +1037,7 @@ public class GameTree {
         String postComment;         // Comment after move
 
         public int evalScore = Integer.MIN_VALUE; // White centipawn score, or MIN_VALUE if unknown
+        public int evalDepth = 0;
         public boolean evalIsMate = false;
         public int evalMateMoves = 0;
         public boolean hasSecondScore = false;

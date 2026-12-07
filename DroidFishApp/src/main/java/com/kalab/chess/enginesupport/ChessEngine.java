@@ -15,7 +15,6 @@ package com.kalab.chess.enginesupport;
 
 import android.content.ContentResolver;
 import android.net.Uri;
-import android.util.Log;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -62,28 +61,18 @@ public class ChessEngine {
             final Uri source, String targetFilePath) throws IOException {
         InputStream istream = contentResolver.openInputStream(source);
         copyFile(istream, targetFilePath);
-        setExecutablePermission(targetFilePath);
     }
 
     private void copyFile(InputStream istream, String targetFilePath) throws IOException {
         new File(targetFilePath).delete();
-        FileOutputStream fout = new FileOutputStream(targetFilePath);
-        byte[] b = new byte[1024];
-        int numBytes = 0;
-        while ((numBytes = istream.read(b)) != -1) {
-            fout.write(b, 0, numBytes);
-        }
-        istream.close();
-        fout.close();
-    }
-
-    private void setExecutablePermission(String engineFileName) throws IOException {
-        String cmd[] = { "chmod", "744", engineFileName };
-        Process process = Runtime.getRuntime().exec(cmd);
-        try {
-            process.waitFor();
-        } catch (InterruptedException e) {
-            Log.e(TAG, e.getMessage(), e);
+        try (FileOutputStream fout = new FileOutputStream(targetFilePath)) {
+            byte[] b = new byte[65536];
+            int numBytes;
+            while ((numBytes = istream.read(b)) != -1) {
+                fout.write(b, 0, numBytes);
+            }
+        } finally {
+            istream.close();
         }
     }
 

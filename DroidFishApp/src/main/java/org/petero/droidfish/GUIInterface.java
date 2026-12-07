@@ -60,6 +60,7 @@ public interface GUIInterface {
         public String eco;
         public int distToEcoTree;
         public boolean hasScore;
+        public int depth = 0;
         public int whiteScore;
         public boolean isMate;
         public int mateMoves;

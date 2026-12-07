@@ -785,6 +785,7 @@ public class DroidChessController {
                 return;
             StringBuilder buf = new StringBuilder();
             boolean hasScore = false;
+            int evalDepth = 0;
             int whiteScore = 0;
             boolean isMate = false;
             int mateMoves = 0;
@@ -800,6 +801,7 @@ public class DroidChessController {
                     continue;
                 if (!hasScore) {
                     hasScore = true;
+                    evalDepth = pvi.depth;
                     isMate = pvi.isMate;
                     if (pvi.isMate) {
                         mateMoves = whiteMove ? pvi.score : -pvi.score;
@@ -882,6 +884,7 @@ public class DroidChessController {
             ti.pvMoves = pvMoves;
             ti.bookMoves = bookMoves;
             ti.hasScore = hasScore;
+            ti.depth = evalDepth;
             ti.whiteScore = whiteScore;
             ti.isMate = isMate;
             ti.mateMoves = mateMoves;

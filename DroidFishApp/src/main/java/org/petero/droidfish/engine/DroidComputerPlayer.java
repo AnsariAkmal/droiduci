@@ -832,8 +832,8 @@ public class DroidComputerPlayer {
         case STOP_SEARCH: {
             String[] tokens = tokenize(s);
             if (tokens.length > 0 && tokens[0].equals("bestmove")) {
-                uci.writeLineToEngine("isready");
-                engineState.setState(MainState.WAIT_READY);
+                engineState.setState(MainState.IDLE);
+                handleIdleState();
             }
             break;
         }
