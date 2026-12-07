@@ -13,6 +13,11 @@
 1. Install any compatible **OEX chess engine app**, **or** copy an Android-compiled UCI binary into `DroidFish/uci/` on internal storage.
 2. Open the left drawer menu → **Manage Chess Engines** → **Select Engine**.
 
+### Where to Get Engines
+- **[DroidUCI Engines](https://github.com/AnsariAkmal/droiduci-engines)** — curated Android OEX/UCI engine builds for DroidUCI
+- **[Chess Engines for Android (OEX)](https://sourceforge.net/projects/chess-engines-for-android-oex/files/)** — Open Exchange (OEX) engine APKs
+- **[Chess Engines for Android (UCI)](https://sourceforge.net/projects/chess-engines-for-android/files/)** — standalone Android UCI engine binaries (copy into `DroidFish/uci/`)
+
 ## Building from Source
 - **Requirements:** JDK 17, Android SDK (`compileSdk 34`, `minSdkVersion 21`, `targetSdk 28`), and Android NDK (`26.1.10909125` / `ndk-build` for `nativeutil`, `gtb`, `rtb`).
 - **Build Debug APK:**
