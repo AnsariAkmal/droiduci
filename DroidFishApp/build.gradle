@@ -9,8 +9,8 @@ android {
         applicationId "io.github.ansariakmal.droiduci"
         minSdkVersion 21
         targetSdk 28
-        versionCode 100
-        versionName "1.90"
+        versionCode 101
+        versionName "1.91-alpha"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             ndkBuild {
