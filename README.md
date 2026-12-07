@@ -1,20 +1,36 @@
-# Introduction
+# DroidUCI
 
-*DroidFish* is a feature-rich graphical chess user interface, combined with
-the very strong *Stockfish* chess engine.
+**DroidUCI** is an open-source Android chess GUI focused on running external **UCI** and **Open Exchange (OEX)** chess engines without bundling built-in engines. It is built for position analysis, game review, PGN/FEN editing, and playing against external engines or another human on the same device.
 
-*DroidFish* is primarily designed for engine analysis of chess positions and
-viewing and editing of chess games. It can also be used for playing games, either
-against a chess engine or against another human player. Both players must play
-on the same device though.
+## Key Features
+- **Bring Your Own Engine (No Built-in Engines):** Supports Open Exchange (OEX) engine APKs and standalone UCI binaries placed in `DroidFish/uci/` on external storage.
+- **Analysis & Game Review:** Evaluation bar, move classification badges, two-sided PV thinking arrows, Multi-PV support, and ECO opening classification.
+- **Endgame Tablebases & Opening Books:** Native **Syzygy** (`rtb`) and **Gaviota** (`gtb`) tablebase probing, plus **Polyglot**, **CTG**, and **ABK** opening books.
+- **Board Scanner:** On-device chessboard position recognition powered by LiteRT (`yolo_chess.tflite`).
+- **Storage & Settings Persistence:** Reads/writes engine `.ini` configurations, books, PGNs, and tablebases in the `DroidFish/` directory (with Android 11+ All Files Access support).
 
-A much weaker chess engine called *CuckooChess* is also included in
-*DroidFish*. Its primary feature is that it can be made to play very weakly so
-that even beginners have a reasonable chance to beat it.
+## Installing Engines
+1. Install any compatible **OEX chess engine app**, **or** copy an Android-compiled UCI binary into `DroidFish/uci/` on internal storage.
+2. Open the left drawer menu → **Manage Chess Engines** → **Select Engine**.
 
-<a href="https://f-droid.org/repository/browse/?fdid=org.petero.droidfish" target="_blank">
-<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80"/></a>
+## Building from Source
+- **Requirements:** JDK 17, Android SDK (`compileSdk 34`, `minSdkVersion 21`, `targetSdk 28`), and Android NDK (`26.1.10909125` / `ndk-build` for `nativeutil`, `gtb`, `rtb`).
+- **Build Debug APK:**
+  ```bash
+  ./gradlew :DroidFishApp:assembleDebug
+  ```
+- Note: `targetSdk 28` is intentionally retained so Android allows executing downloaded/OEX native UCI binaries from the app's private `files/engine/` directory.
 
+## Credits & Acknowledgments
+DroidUCI is a derivative open-source project and would not exist without the following upstream projects:
+- **[DroidFish](https://github.com/peterosterlund2/droidfish)** by **Peter Österlund** — the original GPLv3 Android chess GUI, UCI/OEX engine manager, PGN/game tree logic, opening book readers, and native Syzygy/Gaviota tablebase probing.
+- **droidfish-plus** — upstream fork whose UI/UX enhancements (including the evaluation bar, move classification badges, and modernized navigation/layout) were incorporated into DroidUCI.
+- **Third-Party Libraries & Components:** `ChessEngineSupport` (OEX integration), `LiteRT` (on-device board scanner), `AndroidSVG`, Google `cpu_features`, and the `gtb` / `rtb` (Fathom) tablebase probing code.
+
+## License
+DroidUCI is free software licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [COPYING](COPYING) for full license terms.
+
+---
 
 # Using the user interface
 
