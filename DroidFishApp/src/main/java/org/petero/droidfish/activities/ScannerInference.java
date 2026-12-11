@@ -24,6 +24,7 @@ import java.util.List;
 public class ScannerInference {
     private static final String TAG = "ScannerInference";
     private Interpreter tflite;
+    private String loadError;
     private final int INPUT_SIZE = 640;
 
     // NAKSTStudio yolov8m-chess-piece-detection classes:
@@ -53,14 +54,22 @@ public class ScannerInference {
             options.setNumThreads(4);
             tflite = new Interpreter(tfliteModel, options);
             Log.d(TAG, "LiteRT/TFLite model loaded successfully");
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading model: " + e.getMessage(), e);
+        } catch (Throwable t) {
+            loadError = t.getClass().getSimpleName() + ": " + t.getMessage();
+            Log.e(TAG, "Error loading model: " + loadError, t);
+        }
+    }
+
+    public void close() {
+        if (tflite != null) {
+            tflite.close();
+            tflite = null;
         }
     }
 
     private static MappedByteBuffer loadModelFile(Context context, String modelPath) throws IOException {
-        AssetFileDescriptor fileDescriptor = context.getAssets().openFd(modelPath);
-        try (FileInputStream inputStream = new FileInputStream(fileDescriptor.getFileDescriptor())) {
+        try (AssetFileDescriptor fileDescriptor = context.getAssets().openFd(modelPath);
+             FileInputStream inputStream = new FileInputStream(fileDescriptor.getFileDescriptor())) {
             FileChannel fileChannel = inputStream.getChannel();
             long startOffset = fileDescriptor.getStartOffset();
             long declaredLength = fileDescriptor.getDeclaredLength();
@@ -94,11 +103,14 @@ public class ScannerInference {
     }
 
     public String scanBoard(Bitmap bitmap) {
-        if (tflite == null) return "ERROR: Model not loaded";
+        if (tflite == null) {
+            return "ERROR: Model not loaded" + (loadError != null ? " (" + loadError + ")" : "");
+        }
 
         // 1. Pad and resize maintaining aspect ratio
         LetterboxInfo lb = letterbox(bitmap, INPUT_SIZE);
         ByteBuffer byteBuffer = convertBitmapToByteBuffer(lb.bitmap);
+        lb.bitmap.recycle();
 
         // YOLOv8 output tensor shape: [1, 17, 8400]
         // 17 = 4 (bbox: xc, yc, w, h) + 13 classes (0: board, 1..12: chess pieces)
@@ -106,9 +118,9 @@ public class ScannerInference {
 
         try {
             tflite.run(byteBuffer, outputArr);
-        } catch (Exception e) {
-            Log.e(TAG, "Inference execution failed", e);
-            return "ERROR: Inference failed " + e.getMessage();
+        } catch (Throwable t) {
+            Log.e(TAG, "Inference execution failed", t);
+            return "ERROR: Inference failed " + t.getMessage();
         }
 
         // 2. Parse YOLO Output
@@ -246,6 +258,7 @@ public class ScannerInference {
                 byteBuffer.putFloat((val & 0xFF) / 255.0f);
             }
         }
+        byteBuffer.rewind();
         return byteBuffer;
     }
 

@@ -1,7 +1,7 @@
 package org.petero.droidfish.activities;
 
 import android.app.ProgressDialog;
-import android.content.DialogInterface;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -11,35 +11,68 @@ import android.os.Bundle;
 import android.provider.MediaStore;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import org.petero.droidfish.R;
-
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 
 public class ScanActivity extends AppCompatActivity {
 
     private static final int REQUEST_IMAGE_PICK = 1001;
     private static final int REQUEST_IMAGE_CAPTURE = 1002;
-    
+    private static final int MAX_DECODE_DIMENSION = 1280;
+    private static final String STATE_CAMERA_URI = "camera_image_uri";
+    private static final String STATE_AWAITING_RESULT = "awaiting_result";
+
     private Uri cameraImageUri;
+    private boolean awaitingResult;
+    private AlertDialog choiceDialog;
+    private ProgressDialog progressDialog;
+    private ScanTask scanTask;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        
-        // Ensure no layout is set since we want it transparent
-        // setContentView(R.layout.scan_activity);
-        
-        showChoiceDialog();
+
+        if (savedInstanceState != null) {
+            cameraImageUri = savedInstanceState.getParcelable(STATE_CAMERA_URI);
+            awaitingResult = savedInstanceState.getBoolean(STATE_AWAITING_RESULT, false);
+        }
+
+        if (!awaitingResult) {
+            showChoiceDialog();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putParcelable(STATE_CAMERA_URI, cameraImageUri);
+        outState.putBoolean(STATE_AWAITING_RESULT, awaitingResult);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (choiceDialog != null && choiceDialog.isShowing()) {
+            choiceDialog.dismiss();
+        }
+        if (progressDialog != null && progressDialog.isShowing()) {
+            progressDialog.dismiss();
+        }
+        if (scanTask != null) {
+            scanTask.cancel(true);
+        }
+        super.onDestroy();
     }
 
     private void showChoiceDialog() {
         String[] options = {"Pick Image", "Open Camera"};
-        new MaterialAlertDialogBuilder(this)
+        choiceDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle("Scan Chess Position")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
@@ -55,7 +88,16 @@ public class ScanActivity extends AppCompatActivity {
     private void pickImage() {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/*");
-        startActivityForResult(intent, REQUEST_IMAGE_PICK);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            awaitingResult = true;
+            startActivityForResult(intent, REQUEST_IMAGE_PICK);
+        } catch (ActivityNotFoundException e) {
+            awaitingResult = false;
+            Toast.makeText(this, "No image picker found", Toast.LENGTH_SHORT).show();
+            finish();
+        }
     }
 
     private void openCamera() {
@@ -65,8 +107,11 @@ public class ScanActivity extends AppCompatActivity {
                 File photoFile = new File(getCacheDir(), "scan_camera_img.jpg");
                 cameraImageUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", photoFile);
                 intent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri);
+                intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                awaitingResult = true;
                 startActivityForResult(intent, REQUEST_IMAGE_CAPTURE);
             } catch (Exception e) {
+                awaitingResult = false;
                 e.printStackTrace();
                 Toast.makeText(this, "Could not create file for camera", Toast.LENGTH_SHORT).show();
                 finish();
@@ -80,7 +125,8 @@ public class ScanActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        
+        awaitingResult = false;
+
         if (resultCode == RESULT_OK) {
             if (requestCode == REQUEST_IMAGE_PICK && data != null && data.getData() != null) {
                 processImageUri(data.getData());
@@ -96,21 +142,45 @@ public class ScanActivity extends AppCompatActivity {
 
     private void processImageUri(Uri uri) {
         try {
-            InputStream inputStream = getContentResolver().openInputStream(uri);
-            Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
-            if (inputStream != null) inputStream.close();
+            Bitmap bitmap = decodeSampledBitmap(uri, MAX_DECODE_DIMENSION);
 
             if (bitmap != null) {
                 bitmap = rotateBitmapIfRequired(uri, bitmap);
-                new ScanTask(bitmap).execute();
+                scanTask = new ScanTask(bitmap);
+                scanTask.execute();
             } else {
                 Toast.makeText(this, "Failed to decode image", Toast.LENGTH_SHORT).show();
                 finish();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (Throwable t) {
+            t.printStackTrace();
             Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
             finish();
+        }
+    }
+
+    private Bitmap decodeSampledBitmap(Uri uri, int maxDim) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream boundsStream = getContentResolver().openInputStream(uri)) {
+            if (boundsStream == null) return null;
+            BitmapFactory.decodeStream(boundsStream, null, bounds);
+        }
+
+        int sampleSize = 1;
+        if (bounds.outWidth > maxDim || bounds.outHeight > maxDim) {
+            int halfW = bounds.outWidth / 2;
+            int halfH = bounds.outHeight / 2;
+            while ((halfW / sampleSize) >= maxDim || (halfH / sampleSize) >= maxDim) {
+                sampleSize *= 2;
+            }
+        }
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sampleSize;
+        try (InputStream decodeStream = getContentResolver().openInputStream(uri)) {
+            if (decodeStream == null) return null;
+            return BitmapFactory.decodeStream(decodeStream, null, opts);
         }
     }
 
@@ -155,7 +225,6 @@ public class ScanActivity extends AppCompatActivity {
 
     private class ScanTask extends AsyncTask<Void, Void, String> {
         private Bitmap bitmap;
-        private ProgressDialog dialog;
 
         public ScanTask(Bitmap bitmap) {
             this.bitmap = bitmap;
@@ -163,25 +232,41 @@ public class ScanActivity extends AppCompatActivity {
 
         @Override
         protected void onPreExecute() {
-            dialog = ProgressDialog.show(ScanActivity.this, "Scanning", "Running local YOLOv8 inference...", true);
-            dialog.setOnCancelListener(d -> finish());
+            if (!isFinishing() && !isDestroyed()) {
+                progressDialog = ProgressDialog.show(ScanActivity.this, "Scanning", "Running local YOLOv8 inference...", true);
+                progressDialog.setOnCancelListener(d -> {
+                    cancel(true);
+                    finish();
+                });
+            }
         }
 
         @Override
         protected String doInBackground(Void... voids) {
+            ScannerInference inference = null;
             try {
-                ScannerInference inference = new ScannerInference(ScanActivity.this);
+                inference = new ScannerInference(ScanActivity.this);
                 return inference.scanBoard(bitmap);
-            } catch (Exception e) {
-                e.printStackTrace();
-                return "ERROR: " + e.getMessage();
+            } catch (Throwable t) {
+                t.printStackTrace();
+                return "ERROR: " + t.getMessage();
+            } finally {
+                if (inference != null) {
+                    inference.close();
+                }
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
             }
         }
 
         @Override
         protected void onPostExecute(String result) {
-            if (dialog != null && dialog.isShowing()) {
-                dialog.dismiss();
+            if (!isDestroyed() && progressDialog != null && progressDialog.isShowing()) {
+                progressDialog.dismiss();
+            }
+            if (isFinishing() || isDestroyed()) {
+                return;
             }
             if (result == null || result.startsWith("ERROR")) {
                 Toast.makeText(ScanActivity.this, "Scan failed: " + result, Toast.LENGTH_LONG).show();

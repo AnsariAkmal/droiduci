@@ -14,6 +14,9 @@
         <intent>
             <action android:name="intent.chess.provider.ENGINE" />
         </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
     </queries>
 
     <application android:name="org.petero.droidfish.DroidFishApp"
@@ -128,7 +131,7 @@
 
         <activity android:name=".activities.ScanActivity"
                   android:theme="@style/TranslucentDialogTheme"
-                  android:configChanges="keyboardHidden|orientation|screenSize"
+                  android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
                   android:label="@string/option_scan"
                   android:exported="false">
         </activity>
